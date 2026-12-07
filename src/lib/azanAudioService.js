@@ -192,13 +192,19 @@ class AzanAudioService {
 
       return true;
     } catch (err) {
-      console.warn("[AzanAudioService] Autoplay policy prevented playback:", err);
+      const isAutoplayBlocked = err?.name === "NotAllowedError";
+      console.warn(
+        isAutoplayBlocked
+          ? "[AzanAudioService] Autoplay policy prevented playback:"
+          : "[AzanAudioService] Audio playback failed:",
+        err,
+      );
       this.updateState({
         isPlaying: false,
         isPaused: false,
         currentVoice: voiceObj,
         prayerKey,
-        error: "autoplay_blocked",
+        error: isAutoplayBlocked ? "autoplay_blocked" : "playback_error",
       });
       return false;
     }
@@ -213,9 +219,19 @@ class AzanAudioService {
 
   resume() {
     if (this.audioElement && this.state.isPaused) {
-      this.audioElement.play().then(() => {
-        this.updateState({ isPlaying: true, isPaused: false });
-      });
+      this.audioElement
+        .play()
+        .then(() => {
+          this.updateState({ isPlaying: true, isPaused: false, error: null });
+        })
+        .catch((err) => {
+          console.warn("[AzanAudioService] Resume playback failed:", err);
+          this.updateState({
+            isPlaying: false,
+            isPaused: false,
+            error: err?.name === "NotAllowedError" ? "autoplay_blocked" : "playback_error",
+          });
+        });
     }
   }
 
@@ -230,10 +246,12 @@ class AzanAudioService {
       currentTime: 0,
       currentVoice: null,
       prayerKey: null,
+      error: null,
     });
   }
 
   setVolume(vol) {
+    if (typeof vol !== "number" || !Number.isFinite(vol)) return;
     this.volume = Math.max(0, Math.min(1, vol));
     if (this.audioElement) {
       this.audioElement.volume = this.volume;

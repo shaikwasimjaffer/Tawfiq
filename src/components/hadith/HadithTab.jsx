@@ -98,6 +98,10 @@ export default function HadithTab() {
           // Chapter-level on-demand loading
           const data = await getChapterHadiths(selectedBookKey, selectedChapterId);
           if (!mounted) return;
+          if (!data) {
+            setErrorHadiths("Failed to load Hadiths for this chapter.");
+            return;
+          }
           const chapterName =
             activeCollection?.chapters?.find((c) => String(c.id) === String(selectedChapterId))?.english || "";
 
@@ -112,6 +116,10 @@ export default function HadithTab() {
           // Full-book on-demand loading
           const data = await getBookHadiths(selectedBookKey);
           if (!mounted) return;
+          if (!data) {
+            setErrorHadiths("Failed to load Hadiths for this collection.");
+            return;
+          }
           const chaptersMap = new Map();
           (data?.chapters || []).forEach((c) => chaptersMap.set(String(c.id), c.english));
 
@@ -130,11 +138,13 @@ export default function HadithTab() {
       }
     }
 
-    loadData();
+    if (collections.length > 0) {
+      loadData();
+    }
     return () => {
       mounted = false;
     };
-  }, [selectedBookKey, selectedChapterId, activeCollection]);
+  }, [selectedBookKey, selectedChapterId, collections.length]);
 
   // Handle Save / Unsave
   const handleToggleSave = (hadith) => {

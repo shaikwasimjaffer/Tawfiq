@@ -386,57 +386,87 @@ export default function PrayerDashboard() {
    * - If transitioning to "missed" from a non-missed state: automatically calls adjust(prayerKey, +1)
    * - If transitioning away from "missed" (e.g. user corrected mistake): automatically calls adjust(prayerKey, -1)
    */
-  const handleSetPrayerStatus = (prayerKey, newStatus) => {
+  const handleSetPrayerStatus = (
+    prayerKey,
+    newStatus,
+    targetKeyOverride = null,
+    targetDateOverride = null,
+  ) => {
     if (!prayerKey || !newStatus) return;
 
-    setPrayerStatuses((prev) => {
-      const current = prev[prayerKey] || "unprayed";
-      if (current === newStatus) return prev;
+    const activeKey = targetKeyOverride || todayKey;
+    const activeDateStr = targetDateOverride || todayDateStr;
 
-      const updated = { ...prev, [prayerKey]: newStatus };
+    let baseStatuses = prayerStatuses;
+    if (targetKeyOverride && targetKeyOverride !== todayKey) {
       try {
-        localStorage.setItem(todayKey, JSON.stringify(updated));
-      } catch {}
+        const stored = localStorage.getItem(activeKey);
+        baseStatuses = stored ? JSON.parse(stored) : {};
+      } catch (err) {
+        console.warn("Failed to read target day statuses:", err);
+        baseStatuses = {};
+      }
+    }
 
-      // Synchronize prayer streak
-      recordDayStatuses(todayDateStr, updated);
+    const current = baseStatuses[prayerKey] || "unprayed";
+    if (current === newStatus) {
+      setSelectedPrayerForLog(null);
+      return;
+    }
 
-      // Automatic Qaza integration:
-      if (newStatus === "missed" && current !== "missed") {
-        recordDebtAdjustment(prayerKey, 1, {
-          category: "today_salah_missed",
-          reason: `Logged missed in today's daily Salah dashboard`,
-        });
-        toast.info(`Added 1 missed ${PRAYER_NAMES[prayerKey]} to your Qaza debt.`, {
-          description: "May Allah make it easy for you to make it up soon.",
-        });
-      } else if (current === "missed" && newStatus !== "missed") {
-        // Revert 1 from Qaza if user mistakenly logged it as missed earlier without falsifying completion count
+    const updated = { ...baseStatuses, [prayerKey]: newStatus };
+    if (activeKey === todayKey) {
+      setPrayerStatuses(updated);
+    }
+
+    try {
+      localStorage.setItem(activeKey, JSON.stringify(updated));
+    } catch (err) {
+      console.warn("Failed to persist prayer statuses:", err);
+      toast.error("Could not save prayer status to storage.");
+    }
+
+    // Synchronize prayer streak
+    recordDayStatuses(activeDateStr, updated);
+
+    // Automatic Qaza integration:
+    if (newStatus === "missed" && current !== "missed") {
+      recordDebtAdjustment(prayerKey, 1, {
+        category: "today_salah_missed",
+        reason: `Logged missed in today's daily Salah dashboard`,
+      });
+      toast.info(`Added 1 missed ${PRAYER_NAMES[prayerKey]} to your Qaza debt.`, {
+        description: "May Allah make it easy for you to make it up soon.",
+      });
+    } else if (current === "missed" && newStatus !== "missed") {
+      // Revert 1 from Qaza if user mistakenly logged it as missed earlier without falsifying completion count
+      try {
         recordDebtAdjustment(prayerKey, -1, {
           category: "revert_today_missed",
           reason: `Reverted missed status for today's Salah`,
         });
         toast.success(`Removed 1 ${PRAYER_NAMES[prayerKey]} from Qaza debt.`);
-      } else if (newStatus === "unprayed") {
-        toast.info(`Reset ${PRAYER_NAMES[prayerKey]} to unlogged.`);
-      } else {
-        const readableStatus =
-          newStatus === "jamaah"
-            ? "with Jama'ah"
-            : newStatus === "late"
-            ? "as prayed late"
-            : "without Jama'ah";
-        toast.success(`Logged ${PRAYER_NAMES[prayerKey]} (${readableStatus}).`, {
-          description: "May Allah accept your Salah.",
-          action: {
-            label: "Undo",
-            onClick: () => handleSetPrayerStatus(prayerKey, "unprayed"),
-          },
-        });
+      } catch (err) {
+        console.warn("Qaza revert skipped:", err);
       }
-
-      return updated;
-    });
+    } else if (newStatus === "unprayed") {
+      toast.info(`Reset ${PRAYER_NAMES[prayerKey]} to unlogged.`);
+    } else {
+      const readableStatus =
+        newStatus === "jamaah"
+          ? "with Jama'ah"
+          : newStatus === "late"
+          ? "as prayed late"
+          : "without Jama'ah";
+      toast.success(`Logged ${PRAYER_NAMES[prayerKey]} (${readableStatus}).`, {
+        description: "May Allah accept your Salah.",
+        action: {
+          label: "Undo",
+          onClick: () =>
+            handleSetPrayerStatus(prayerKey, current, activeKey, activeDateStr),
+        },
+      });
+    }
 
     setSelectedPrayerForLog(null);
   };

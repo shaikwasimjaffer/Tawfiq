@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { X, CheckCircle2, Layers, Calendar } from "lucide-react";
-import { PRAYER_DISPLAY_NAMES } from "@/lib/qazaEngine";
+import { PRAYER_DISPLAY_NAMES, getLocalCalendarDate } from "@/lib/qazaEngine";
+import { toast } from "sonner";
 
 export default function BatchLogModal({
   isOpen,
@@ -13,10 +14,18 @@ export default function BatchLogModal({
     activePrayers.forEach((p) => (init[p] = 0));
     return init;
   });
-  const [completionDate, setCompletionDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  const [completionDate, setCompletionDate] = useState(() => getLocalCalendarDate());
   const [notes, setNotes] = useState("");
+
+  useEffect(() => {
+    if (isOpen) {
+      const init = {};
+      activePrayers.forEach((p) => (init[p] = 0));
+      setCounts(init);
+      setCompletionDate(getLocalCalendarDate());
+      setNotes("");
+    }
+  }, [isOpen, activePrayers]);
 
   if (!isOpen) return null;
 
@@ -35,7 +44,7 @@ export default function BatchLogModal({
 
   function handleSubmit() {
     if (totalBatchCount <= 0) {
-      alert("Please enter at least one prayer count to log.");
+      toast.error("Please enter at least one prayer count to log.");
       return;
     }
 

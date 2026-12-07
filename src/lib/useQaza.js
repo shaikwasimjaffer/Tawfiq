@@ -467,30 +467,51 @@ export function useQaza() {
    * Undoes the most recent adjustment or completion safely via linked reversal.
    */
   const undoRecentAction = useCallback(() => {
-    const latestComp = completions[0];
-    const latestAdj = adjustments[0];
+    const reversedAdjIdSet = new Set(
+      adjustments
+        .map((a) => a.reversedAdjustmentId)
+        .filter(Boolean)
+    );
+    const latestComp = completions.find((c) => !c.isReversed) || null;
+    const latestAdj =
+      adjustments.find(
+        (a) => a.category !== "reversal" && !reversedAdjIdSet.has(a.id)
+      ) || null;
 
     const compTime = latestComp ? new Date(latestComp.timestamp).getTime() : 0;
     const adjTime = latestAdj ? new Date(latestAdj.timestamp).getTime() : 0;
 
-    if (compTime >= adjTime && latestComp && !latestComp.isReversed) {
-      const nextCompletions = completions.map((c) =>
-        c.id === latestComp.id ? { ...c, isReversed: true, reversedAt: new Date().toISOString() } : c
-      );
+    if (latestComp && (!latestAdj || compTime >= adjTime)) {
+      const reversedAt = new Date().toISOString();
+      const targetBatchId = latestComp.batchId;
+      const nextCompletions = completions.map((c) => {
+        const isMatch = targetBatchId ? c.batchId === targetBatchId : c.id === latestComp.id;
+        return isMatch && !c.isReversed ? { ...c, isReversed: true, reversedAt } : c;
+      });
       commitCanonical(openingDebt, adjustments, nextCompletions, profile);
       return { type: "reversed_completion", target: latestComp };
-    } else if (latestAdj && !latestAdj.reversedAdjustmentId) {
-      const reversalAdj = {
-        id: `rev_${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        prayer: latestAdj.prayer,
-        quantity: -latestAdj.quantity,
+    } else if (latestAdj) {
+      const targetGroupId = latestAdj.groupId;
+      const targets = targetGroupId
+        ? adjustments.filter(
+            (a) =>
+              a.groupId === targetGroupId &&
+              a.category !== "reversal" &&
+              !reversedAdjIdSet.has(a.id)
+          )
+        : [latestAdj];
+      const nowIso = new Date().toISOString();
+      const reversalAdjs = targets.map((t, idx) => ({
+        id: `rev_${Date.now()}_${idx}`,
+        timestamp: nowIso,
+        prayer: t.prayer,
+        quantity: -t.quantity,
         category: "reversal",
-        groupId: latestAdj.groupId,
-        reason: `Reversal of adjustment ${latestAdj.id}`,
-        reversedAdjustmentId: latestAdj.id,
-      };
-      const nextAdjustments = [reversalAdj, ...adjustments];
+        groupId: t.groupId,
+        reason: `Reversal of adjustment ${t.id}`,
+        reversedAdjustmentId: t.id,
+      }));
+      const nextAdjustments = [...reversalAdjs, ...adjustments];
       commitCanonical(openingDebt, nextAdjustments, completions, profile);
       return { type: "reversed_adjustment", target: latestAdj };
     }
@@ -508,7 +529,9 @@ export function useQaza() {
       if (wizardInputs && typeof window !== "undefined") {
         try {
           localStorage.setItem(QAZA_KEYS.WIZARD_INPUTS, JSON.stringify(wizardInputs));
-        } catch {}
+        } catch (err) {
+          console.warn("[useQaza] Failed to persist wizard inputs:", err);
+        }
       }
 
       const nextProfile = {
@@ -518,9 +541,9 @@ export function useQaza() {
       };
 
       const nextOpeningDebt = { ...sanitized };
-      commitCanonical(nextOpeningDebt, adjustments, completions, nextProfile);
+      commitCanonical(nextOpeningDebt, [], completions, nextProfile);
     },
-    [profile, adjustments, completions, commitCanonical]
+    [profile, completions, commitCanonical]
   );
 
   /**
@@ -579,7 +602,7 @@ export function useQaza() {
     return calculateRepaymentProjections({
       remainingDebt: metrics.remainingDebt,
       dailyTarget: repaymentPlan.dailyTarget || profile.dailyTarget || 5,
-      categoryTargets: repaymentPlan.categoryTargets || profile.categoryTargets,
+      categoryTargets: repaymentPlan.useCategoryTargets ? repaymentPlan.categoryTargets : null,
       weeklyTarget: repaymentPlan.weeklyGoal || profile.weeklyGoal,
       startDate: repaymentPlan.startDate || new Date().toISOString().split("T")[0],
       isPaused: Boolean(repaymentPlan.isPaused || profile.isPlanPaused),
@@ -640,15 +663,17 @@ export function useQaza() {
       customTargets = null,
       notes = "",
     }) => {
+      const targetMadhhab = profileUpdates.madhhab || profile.madhhab || "hanafi";
+      const targetFiqhConfig = getFiqhConfiguration(targetMadhhab);
       const activeTargets = customTargets || estimateResult.roundedTargets || {};
-      const trackWitr = Boolean(profileUpdates.trackWitr ?? activeFiqhConfig.rules.trackWitr);
+      const trackWitr = Boolean(profileUpdates.trackWitr ?? targetFiqhConfig.rules.trackWitr);
       const sanitizedTargets = sanitizePrayerMap(activeTargets, trackWitr);
 
       const nextProfile = {
         ...profile,
         ...profileUpdates,
-        madhhab: profileUpdates.madhhab || profile.madhhab || "hanafi",
-        fiqhConfigurationId: profileUpdates.fiqhConfigurationId || activeFiqhConfig.id,
+        madhhab: targetMadhhab,
+        fiqhConfigurationId: profileUpdates.fiqhConfigurationId || targetFiqhConfig.id,
         trackWitr,
         roundingPolicy: profileUpdates.roundingPolicy || profile.roundingPolicy || "upward",
         accountabilityStartDate: profileUpdates.accountabilityStartDate || profile.accountabilityStartDate,
@@ -664,7 +689,7 @@ export function useQaza() {
         versionNumber: (estimateVersions[0]?.versionNumber || 0) + 1,
         madhhab: nextProfile.madhhab,
         fiqhConfigurationId: nextProfile.fiqhConfigurationId,
-        reviewStatus: activeFiqhConfig.reviewStatus,
+        reviewStatus: targetFiqhConfig.reviewStatus,
         roundingPolicy: nextProfile.roundingPolicy,
         accountabilityStartDate: nextProfile.accountabilityStartDate,
         historicalEndDate: nextProfile.historicalEndDate,
@@ -686,11 +711,11 @@ export function useQaza() {
       setExcludedPeriods(newExcluded);
       setEstimateVersions((prev) => [newVersion, ...prev]);
 
-      // Set new opening debt (targets) while strictly preserving all logged completions!
-      commitCanonical(sanitizedTargets, adjustments, completions, nextProfile);
+      // Set new opening debt (targets) with clean baseline adjustments while strictly preserving all logged completions!
+      commitCanonical(sanitizedTargets, [], completions, nextProfile);
       return newVersion;
     },
-    [profile, activeFiqhConfig, estimateVersions, adjustments, completions, commitCanonical]
+    [profile, estimateVersions, completions, commitCanonical]
   );
 
   /**
@@ -760,6 +785,12 @@ export function useQaza() {
       if (h) prevStreak = JSON.parse(h).streakDays || 0;
     } catch {}
 
+    const reversedAdjIdSet = new Set(
+      adjustments
+        .map((a) => a.reversedAdjustmentId)
+        .filter(Boolean)
+    );
+
     return {
       totalMadeUp: metrics.totalCompletedQaza,
       avgDailyMadeUp: forecast.observedDailyRate,
@@ -781,6 +812,7 @@ export function useQaza() {
           count: a.quantity,
           timestamp: a.timestamp,
           reversedAdjustmentId: a.reversedAdjustmentId,
+          isReversed: reversedAdjIdSet.has(a.id),
         })),
       ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
     };
@@ -789,6 +821,7 @@ export function useQaza() {
   return {
     // Primary reactive state
     qaza: metrics.remainingDebt,
+    completedQaza: metrics.completedQaza,
     total: metrics.totalRemainingDebt,
     totalOwed: metrics.totalRemainingDebt,
     totalTrackedDebt: metrics.totalTrackedDebt,

@@ -56,7 +56,12 @@ export default function YouTubeLessonPlayer({
     } catch (err) {}
   };
 
-  // Sync state if user presses Escape or exits native fullscreen
+  // Reset playback if videoId changes
+  useEffect(() => {
+    setIsPlaying(false);
+  }, [videoId]);
+
+  // Sync state if user presses Escape or exits native fullscreen, and release on unmount
   useEffect(() => {
     const handleFullscreenChange = () => {
       if (!document.fullscreenElement && !document.webkitFullscreenElement) {
@@ -68,6 +73,16 @@ export default function YouTubeLessonPlayer({
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
       document.removeEventListener("webkitfullscreenchange", handleFullscreenChange);
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+        if (window.screen?.orientation?.unlock) {
+          window.screen.orientation.unlock();
+        }
+      } catch {}
     };
   }, []);
 

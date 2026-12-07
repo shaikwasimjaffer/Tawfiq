@@ -43,9 +43,11 @@ export default function QiblaApp() {
   // Location state
   const [location] = useState(() => getSavedLocation());
 
-  // Calculations
-  const qiblaBearing = calculateQiblaBearing(location.latitude, location.longitude);
-  const distanceKm = calculateDistanceToKaabaKm(location.latitude, location.longitude);
+  // Calculations (safe fallback if stored coordinates are ever malformed)
+  const safeLat = Number.isFinite(location?.latitude) ? location.latitude : 21.4225;
+  const safeLng = Number.isFinite(location?.longitude) ? location.longitude : 39.8262;
+  const qiblaBearing = calculateQiblaBearing(safeLat, safeLng);
+  const distanceKm = calculateDistanceToKaabaKm(safeLat, safeLng);
   const cardinal = getCardinalDirection(qiblaBearing);
 
   // Sensor Heading & Orientation Hook
@@ -99,8 +101,8 @@ export default function QiblaApp() {
     }
   }, [alignment.isAligned]);
 
-  // Stop camera helper - cleans up all tracks and resets state
-  const stopCamera = useCallback(() => {
+  // Cleanup camera stream without triggering React state updates on unmount
+  const cleanupStream = useCallback(() => {
     sessionCounterRef.current += 1;
     if (streamRef.current) {
       try {
@@ -115,9 +117,14 @@ export default function QiblaApp() {
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+  }, []);
+
+  // Stop camera helper - cleans up all tracks and resets state
+  const stopCamera = useCallback(() => {
+    cleanupStream();
     setCameraState("idle");
     setCameraError(null);
-  }, []);
+  }, [cleanupStream]);
 
   // Start camera helper - reliable initialization flow with 7.5s safety timeout
   const startCamera = useCallback(async () => {
@@ -204,9 +211,9 @@ export default function QiblaApp() {
       stopCamera();
     }
     return () => {
-      stopCamera();
+      cleanupStream();
     };
-  }, [mode, startCamera, stopCamera]);
+  }, [mode, startCamera, stopCamera, cleanupStream]);
 
   const isIOS =
     typeof navigator !== "undefined" &&
@@ -406,6 +413,27 @@ export default function QiblaApp() {
 
       {/* Main Content Area */}
       <main className="max-w-md mx-auto px-4 pt-3 space-y-4">
+        {/* iOS 2D Compass Permission Prompt */}
+        {isIOS && permissionState === "prompt" && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-amber-900">
+                Compass Sensor Permission Required
+              </p>
+              <p className="text-[11px] text-amber-800/80 mt-0.5">
+                Tap to enable live device orientation for the 2D compass.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={requestPermission}
+              className="px-3 py-1.5 rounded-xl bg-[#134D37] text-white text-xs font-bold shrink-0 active:scale-95 transition-transform cursor-pointer"
+            >
+              Enable Compass
+            </button>
+          </div>
+        )}
+
         <div className="space-y-4 animate-in fade-in duration-200">
           {/* Status & Alignment Hero Card */}
           <div

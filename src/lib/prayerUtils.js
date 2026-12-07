@@ -194,7 +194,7 @@ export function getNextPrayerInfo(now = new Date(), customLocation = null, custo
   // Calculate difference
   let targetDate = next.time;
   let targetTime = next.time.getTime();
-  if (targetTime < nowMs) {
+  if (targetTime <= nowMs) {
     // Tomorrow's Fajr
     const tomorrow = new Date(now);
     tomorrow.setDate(tomorrow.getDate() + 1);
@@ -261,7 +261,17 @@ export function getVoluntaryPrayerInfo(now = new Date(), customLocation = null, 
   ];
 
   // Identify next upcoming voluntary prayer
-  let next = schedule.find((s) => s.time.getTime() > nowMs) || schedule[0];
+  let next = schedule.find((s) => s.time.getTime() > nowMs);
+  if (!next) {
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowTimes = getPrayerTimes(tomorrow, loc, customPrefs);
+    next = {
+      key: "tahajjud",
+      name: "Tahajjud",
+      time: new Date(tomorrowTimes.fajr.getTime() - 75 * 60000),
+    };
+  }
 
   return {
     nextVoluntaryKey: next.key,
@@ -359,12 +369,12 @@ export function hasQualifyingPrayer(prayerStatuses) {
  * @param {Date} [referenceDate=new Date()]
  * @returns {{ currentStreak: number, longestStreak: number, isActiveToday: boolean }}
  */
-export function calculatePrayerStreak(dates = [], referenceDate = new Date()) {
+export function calculatePrayerStreak(dates = [], referenceDate = new Date(), timezone = null) {
   if (!Array.isArray(dates) || dates.length === 0) {
     return { currentStreak: 0, longestStreak: 0, isActiveToday: false };
   }
 
-  const todayStr = getLocalDateString(referenceDate);
+  const todayStr = getLocalDateString(referenceDate, timezone);
   const validDatesSet = new Set();
 
   for (const d of dates) {
@@ -389,7 +399,7 @@ export function calculatePrayerStreak(dates = [], referenceDate = new Date()) {
     0,
     0,
   );
-  const yesterdayStr = getLocalDateString(yesterday);
+  const yesterdayStr = getLocalDateString(yesterday, timezone);
 
   let currentStreak = 0;
   let checkDate = null;
@@ -417,7 +427,7 @@ export function calculatePrayerStreak(dates = [], referenceDate = new Date()) {
 
   if (checkDate) {
     while (true) {
-      const curStr = getLocalDateString(checkDate);
+      const curStr = getLocalDateString(checkDate, timezone);
       if (validDatesSet.has(curStr)) {
         currentStreak++;
         checkDate.setDate(checkDate.getDate() - 1);

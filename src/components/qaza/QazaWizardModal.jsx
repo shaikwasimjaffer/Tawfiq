@@ -69,10 +69,13 @@ export default function QazaWizardModal({
 
   // Persist draft on change so users never lose work if interrupted
   useEffect(() => {
+    if (!isOpen) return;
     try {
       localStorage.setItem(WIZARD_DRAFT_KEY, JSON.stringify(wizardData));
-    } catch {}
-  }, [wizardData]);
+    } catch (err) {
+      console.warn("[QazaWizardModal] Failed to save wizard draft:", err);
+    }
+  }, [wizardData, isOpen]);
 
   function updateWizardData(updates) {
     setWizardData((prev) => ({ ...prev, ...updates }));
@@ -95,10 +98,14 @@ export default function QazaWizardModal({
         customTargets: confirmedTargets,
       });
     }
-    // Clear draft
+    // Clear draft and reset wizard state for future sessions
     try {
       localStorage.removeItem(WIZARD_DRAFT_KEY);
-    } catch {}
+    } catch (err) {
+      console.warn("[QazaWizardModal] Failed to clear wizard draft:", err);
+    }
+    setCurrentStep(1);
+    setWizardData(defaultWizardState);
     onClose();
   }
 

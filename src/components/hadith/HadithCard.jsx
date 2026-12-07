@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Bookmark,
   Share2,
@@ -57,6 +57,7 @@ export default function HadithCard({
         });
         return;
       } catch (err) {
+        if (err?.name === "AbortError") return;
         // Fallback to clipboard
       }
     }
@@ -70,6 +71,19 @@ export default function HadithCard({
       toast.error("Failed to copy to clipboard");
     }
   };
+
+  const isPlayingRef = useRef(false);
+  useEffect(() => {
+    isPlayingRef.current = isPlayingAudio;
+  }, [isPlayingAudio]);
+
+  useEffect(() => {
+    return () => {
+      if (isPlayingRef.current && typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   const handlePlayAudio = (e) => {
     if (e) e.stopPropagation();

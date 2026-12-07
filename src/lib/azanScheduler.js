@@ -8,6 +8,7 @@
  * Strictly separates audio and notifications, deduplicates events, and integrates with PWA Service Worker.
  */
 import { getPrayerTimes, formatTime12, getLocalDateString } from "./prayerUtils.js";
+import { getSavedLocation } from "./locationService.js";
 import { azanAudioService } from "./azanAudioService.js";
 
 const SETTINGS_KEY = "tawfiq_prayer_notification_settings";
@@ -204,8 +205,9 @@ export class AzanScheduler {
    */
   checkPrayerSchedule(customNow = null) {
     const now = customNow || new Date();
-    const todayStr = getLocalDateString(now);
-    const times = getPrayerTimes(now);
+    const loc = getSavedLocation();
+    const todayStr = getLocalDateString(now, loc?.timezone);
+    const times = getPrayerTimes(now, loc);
     const nowMs = now.getTime();
 
     const prayerKeys = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
@@ -279,12 +281,13 @@ export class AzanScheduler {
   /**
    * Dispatches at-prayer notification according to user's atPrayerMode
    */
-  async triggerPrayerNotification(prayerKey, prayerDate, dateStr = getLocalDateString(new Date())) {
-    this.markEventAsNotified(dateStr, prayerKey, "at_prayer");
+  async triggerPrayerNotification(prayerKey, prayerDate, dateStr = getLocalDateString(new Date(), getSavedLocation()?.timezone)) {
     const cfg = this.getPrayerConfig(prayerKey);
     const mode = cfg.atPrayerMode;
 
     if (mode === NOTIFICATION_MODES.OFF) return;
+
+    this.markEventAsNotified(dateStr, prayerKey, "at_prayer");
 
     const pName = PRAYER_NAMES[prayerKey] || prayerKey;
     const timeStr = formatTime12(prayerDate);
@@ -300,7 +303,14 @@ export class AzanScheduler {
 
     // 1. Play Audio based on mode
     if (mode === NOTIFICATION_MODES.AZAN) {
-      await azanAudioService.playAzan(null, prayerKey);
+      const played = await azanAudioService.playAzan(null, prayerKey);
+      if (!played) {
+        try {
+          azanAudioService.playGentleChime();
+        } catch (err) {
+          console.warn("[AzanScheduler] Fallback chime failed:", err);
+        }
+      }
     } else if (mode === NOTIFICATION_MODES.CHIME) {
       azanAudioService.playGentleChime();
     }

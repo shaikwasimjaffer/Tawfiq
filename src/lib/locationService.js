@@ -49,7 +49,7 @@ export function getSavedLocation() {
     const raw = localStorage.getItem(LOCATION_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.latitude === "number" && typeof parsed.longitude === "number") {
+      if (parsed && Number.isFinite(parsed.latitude) && Number.isFinite(parsed.longitude)) {
         return parsed;
       }
     }
@@ -108,11 +108,14 @@ export function requestDeviceLocation() {
         const { latitude, longitude } = pos.coords;
         // Find nearest city or label as Auto-detected
         const nearest = findNearestCity(latitude, longitude);
+        const deviceTimezone =
+          Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
         const autoLocation = {
           city: nearest ? nearest.city : "Detected Coordinates",
           country: nearest ? nearest.country : "GPS",
           latitude,
           longitude,
+          timezone: nearest?.timezone || deviceTimezone,
           isAuto: true,
           method: nearest ? nearest.method : "MWL",
         };
@@ -156,6 +159,10 @@ function findNearestCity(lat, lng) {
   }
 
   // If within ~150km, return preset name
+  const EARTH_RADIUS_KM = 6371;
+  if (minDistance * EARTH_RADIUS_KM > 150) {
+    return null;
+  }
   return nearest;
 }
 

@@ -184,6 +184,9 @@ export function getQiblaAlignmentInfo(qiblaBearing, deviceHeading, thresholdDegr
  * Returns Cardinal direction label for a bearing (N, NE, E, SE, S, SW, W, NW)
  */
 export function getCardinalDirection(bearingDeg) {
+  if (typeof bearingDeg !== "number" || !Number.isFinite(bearingDeg)) {
+    return "N/A";
+  }
   const normalized = normalizeAngle(bearingDeg);
   const directions = [
     { label: "N", min: 337.5, max: 360 },

@@ -121,8 +121,10 @@ async function getQuranSearchEngines() {
   const vector = new VectorIndex();
   vector.buildIndex(docs);
 
-  bm25QuranIndex = bm25;
-  vectorQuranIndex = vector;
+  if (rawIndex.length > 0) {
+    bm25QuranIndex = bm25;
+    vectorQuranIndex = vector;
+  }
 
   return { bm25, vector };
 }
@@ -178,7 +180,7 @@ export async function searchQuran(query, limit = 10) {
     let hybridScore = 0.55 * bm25Score + 0.45 * vectorScore;
 
     // Phrase boost if exact query phrase occurs in text
-    if (item.en && item.en.includes(lowerQ)) {
+    if (item.en && item.en.toLowerCase().includes(lowerQ)) {
       hybridScore += 0.25;
     }
 

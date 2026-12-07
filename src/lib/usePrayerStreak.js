@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "./AuthContext";
 import {
   calculatePrayerStreak,
+  getLocalDateString,
   getStoredCompletedDates,
   syncCompletedDate,
 } from "./prayerUtils";
@@ -33,6 +34,12 @@ export function usePrayerStreak(now = new Date()) {
     return getStoredCompletedDates(userScope);
   });
 
+  const completedDatesRef = useRef(completedDates);
+  completedDatesRef.current = completedDates;
+
+  const nowRef = useRef(now);
+  nowRef.current = now;
+
   // Re-fetch completed dates whenever user account changes
   useEffect(() => {
     setCompletedDates(getStoredCompletedDates(userScope));
@@ -41,7 +48,10 @@ export function usePrayerStreak(now = new Date()) {
   // Listen for internal and cross-tab streak updates
   useEffect(() => {
     const handleUpdate = () => {
-      setCompletedDates(getStoredCompletedDates(userScope));
+      const latest = getStoredCompletedDates(userScope);
+      if (JSON.stringify(latest) !== JSON.stringify(completedDatesRef.current)) {
+        setCompletedDates(latest);
+      }
     };
 
     window.addEventListener(STREAK_CHANGE_EVENT, handleUpdate);
@@ -52,22 +62,30 @@ export function usePrayerStreak(now = new Date()) {
     };
   }, [userScope]);
 
-  // Calculate streak based on local reference date and completed dates
+  // Calculate streak based on local reference date string and completed dates
+  const referenceDateKey = getLocalDateString(now);
   const streakInfo = useMemo(() => {
-    return calculatePrayerStreak(completedDates, now);
-  }, [completedDates, now]);
+    return calculatePrayerStreak(completedDates, nowRef.current);
+  }, [completedDates, referenceDateKey]);
 
   // Synchronize prayer completion status for a given day
   const recordDayStatuses = useCallback(
     (dateStr, statuses) => {
       const updated = syncCompletedDate(dateStr, statuses, userScope);
-      setCompletedDates(updated);
-      try {
-        window.dispatchEvent(new Event(STREAK_CHANGE_EVENT));
-      } catch {}
-      return calculatePrayerStreak(updated, now);
+      const changed =
+        JSON.stringify(updated) !== JSON.stringify(completedDatesRef.current);
+      if (changed) {
+        completedDatesRef.current = updated;
+        setCompletedDates(updated);
+        try {
+          window.dispatchEvent(new Event(STREAK_CHANGE_EVENT));
+        } catch (err) {
+          console.warn("Failed to dispatch streak update event:", err);
+        }
+      }
+      return calculatePrayerStreak(updated, nowRef.current);
     },
-    [userScope, now],
+    [userScope],
   );
 
   return {

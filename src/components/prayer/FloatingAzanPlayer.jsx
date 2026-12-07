@@ -17,13 +17,14 @@ export default function FloatingAzanPlayer() {
         : azanAudioService?.state) || { isPlaying: false, isPaused: false }
     );
   });
-  const [isMuted, setIsMuted] = useState(false);
-  const [prevVolume, setPrevVolume] = useState(0.85);
+  const [isMuted, setIsMuted] = useState(() => azanAudioService.getVolume() === 0);
+  const [prevVolume, setPrevVolume] = useState(() => azanAudioService.getVolume() || 0.85);
 
   useEffect(() => {
     if (typeof azanAudioService?.subscribe === "function") {
       return azanAudioService.subscribe((state) => {
         if (state) setAudioState(state);
+        setIsMuted(azanAudioService.getVolume() === 0);
       });
     }
   }, []);

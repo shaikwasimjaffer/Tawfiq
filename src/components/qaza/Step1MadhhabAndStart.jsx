@@ -1,6 +1,6 @@
 import React from "react";
 import { Check, ShieldCheck, AlertCircle, HelpCircle, Calendar, Sparkles } from "lucide-react";
-import { MADHHAB_OPTIONS, FIQH_REVIEW_STATUS } from "@/lib/fiqhConfigurations";
+import { MADHHAB_OPTIONS, FIQH_REVIEW_STATUS, getFiqhConfiguration } from "@/lib/fiqhConfigurations";
 
 export default function Step1MadhhabAndStart({
   wizardData,
@@ -45,7 +45,13 @@ export default function Step1MadhhabAndStart({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => updateWizardData({ madhhab: opt.id })}
+                onClick={() => {
+                  const cfg = getFiqhConfiguration(opt.id);
+                  updateWizardData({
+                    madhhab: opt.id,
+                    trackWitr: Boolean(cfg?.rules?.trackWitr),
+                  });
+                }}
                 className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer relative flex flex-col justify-between ${
                   isSelected
                     ? "bg-[#134D37]/10 dark:bg-[#134D37]/25 border-[#134D37] ring-1 ring-[#134D37] shadow-xs"

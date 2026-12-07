@@ -10,20 +10,24 @@ export default function AudioStepPlayer({
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(3.5); // estimated duration in seconds
   const audioRef = useRef(null);
-  const synthRef = useRef(null);
   const timerRef = useRef(null);
+  const fallbackTimeoutRef = useRef(null);
+  const replayTimeoutRef = useRef(null);
 
   // Initialize or cleanup
   useEffect(() => {
     return () => {
       stopPlayback();
     };
-  }, [arabicText]);
+  }, [arabicText, transliteration, audioUrl]);
 
   const stopPlayback = () => {
     if (audioRef.current) {
+      audioRef.current.ontimeupdate = null;
+      audioRef.current.onended = null;
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
+      audioRef.current = null;
     }
     if (typeof window !== "undefined" && window.speechSynthesis) {
       window.speechSynthesis.cancel();
@@ -31,6 +35,14 @@ export default function AudioStepPlayer({
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
+    }
+    if (fallbackTimeoutRef.current) {
+      clearTimeout(fallbackTimeoutRef.current);
+      fallbackTimeoutRef.current = null;
+    }
+    if (replayTimeoutRef.current) {
+      clearTimeout(replayTimeoutRef.current);
+      replayTimeoutRef.current = null;
     }
     setIsPlaying(false);
     setProgress(0);
@@ -46,13 +58,43 @@ export default function AudioStepPlayer({
 
     timerRef.current = setInterval(() => {
       setProgress((prev) => {
-        if (prev >= 98) {
-          clearInterval(timerRef.current);
+        const next = prev + stepIncrement;
+        if (next >= 98) {
+          if (timerRef.current) {
+            clearInterval(timerRef.current);
+            timerRef.current = null;
+          }
           return 100;
         }
-        return prev + stepIncrement;
+        return next;
       });
     }, intervalMs);
+  };
+
+  const startPlayback = () => {
+    if (audioUrl) {
+      const audio = new Audio(audioUrl);
+      audioRef.current = audio;
+      audio.ontimeupdate = () => {
+        if (audio.duration > 0) {
+          setProgress(Math.min(100, (audio.currentTime / audio.duration) * 100));
+        }
+      };
+      audio.onended = () => {
+        stopPlayback();
+      };
+      audio
+        .play()
+        .then(() => {
+          setIsPlaying(true);
+        })
+        .catch(() => {
+          fallbackToSpeech();
+        });
+      return;
+    }
+
+    fallbackToSpeech();
   };
 
   const handlePlayToggle = () => {
@@ -60,25 +102,7 @@ export default function AudioStepPlayer({
       stopPlayback();
       return;
     }
-
-    // If explicit audio URL exists
-    if (audioUrl) {
-      if (!audioRef.current) {
-        audioRef.current = new Audio(audioUrl);
-      }
-      audioRef.current.play().then(() => {
-        setIsPlaying(true);
-      }).catch(() => {
-        fallbackToSpeech();
-      });
-
-      audioRef.current.onended = () => {
-        stopPlayback();
-      };
-      return;
-    }
-
-    fallbackToSpeech();
+    startPlayback();
   };
 
   const fallbackToSpeech = () => {
@@ -124,7 +148,7 @@ export default function AudioStepPlayer({
       // Fallback timer simulation
       setIsPlaying(true);
       startProgressTimer(3);
-      setTimeout(() => {
+      fallbackTimeoutRef.current = setTimeout(() => {
         stopPlayback();
       }, 3000);
     }
@@ -132,8 +156,8 @@ export default function AudioStepPlayer({
 
   const handleReplay = () => {
     stopPlayback();
-    setTimeout(() => {
-      handlePlayToggle();
+    replayTimeoutRef.current = setTimeout(() => {
+      startPlayback();
     }, 150);
   };
 

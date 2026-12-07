@@ -138,7 +138,12 @@ export default function AzanSettingsModal({
     if (audioState.isPlaying && audioState.currentVoice?.id === voiceId) {
       azanAudioService.stop();
     } else {
-      await azanAudioService.playAzan(voiceId);
+      const ok = await azanAudioService.playAzan(voiceId);
+      if (!ok) {
+        toast.error("Could not play Azan preview", {
+          description: "Browser blocked autoplay or audio failed to load.",
+        });
+      }
     }
   };
 
@@ -163,6 +168,7 @@ export default function AzanSettingsModal({
         description: "Please enable notifications in your browser settings to receive alerts.",
       });
     }
+    return res;
   };
 
   const handlePrayerModeChange = (prayerKey, mode) => {
@@ -209,6 +215,7 @@ export default function AzanSettingsModal({
       country: preset.country,
       latitude: preset.latitude,
       longitude: preset.longitude,
+      timezone: preset.timezone,
       isAuto: false,
       method: preset.method || calcPrefs.methodId,
     };
@@ -250,11 +257,24 @@ export default function AzanSettingsModal({
 
   const qiblaBearing = calculateQiblaBearing(location.latitude, location.longitude);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-900/60 backdrop-blur-sm animate-in fade-in duration-200"
+    >
       <div
+        onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg bg-[#FAF8F5] rounded-t-[28px] sm:rounded-[28px] border border-[#E7E2D9] shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-in slide-in-from-bottom-6 duration-300"
         role="dialog"
         aria-modal="true"

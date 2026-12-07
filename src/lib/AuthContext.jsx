@@ -16,6 +16,18 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     checkAppState();
+    const handleAuthChanged = (e) => {
+      const nextUser = e?.detail?.user ?? null;
+      setUser(nextUser);
+      setIsAuthenticated(Boolean(nextUser));
+      setIsLoadingAuth(false);
+      setAuthChecked(true);
+      if (nextUser) setAuthError(null);
+    };
+    window.addEventListener("tawfiq_auth_state_changed", handleAuthChanged);
+    return () => {
+      window.removeEventListener("tawfiq_auth_state_changed", handleAuthChanged);
+    };
   }, []);
 
   const checkAppState = async () => {
@@ -69,6 +81,8 @@ export const AuthProvider = ({ children }) => {
               message: appError.message,
             });
           }
+          setIsLoadingAuth(false);
+          setAuthChecked(true);
         } else {
           // Graceful fallback for local offline mode
           setAppPublicSettings({ id: appParams.appId || "tawfiq", public_settings: {} });
@@ -107,6 +121,8 @@ export const AuthProvider = ({ children }) => {
           type: "auth_required",
           message: "Authentication required",
         });
+      } else {
+        console.warn("[AuthContext] Unexpected auth check error:", error);
       }
     }
   };
@@ -114,6 +130,7 @@ export const AuthProvider = ({ children }) => {
   const logout = (redirectUrl = "/login") => {
     setUser(null);
     setIsAuthenticated(false);
+    setAuthError(null);
     base44.auth.logout(redirectUrl);
   };
 

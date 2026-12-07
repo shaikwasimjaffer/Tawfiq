@@ -403,6 +403,7 @@ function PrayerLedgerRow({
 export default function Qaza() {
   const {
     qaza,
+    completedQaza,
     total,
     totalTrackedDebt,
     totalMadeUp,
@@ -952,13 +953,7 @@ export default function Qaza() {
 
               const remaining = qaza[prayerKey] ?? 0;
               const progressPct = perPrayerProgress[prayerKey] ?? 0;
-              const completed =
-                perPrayerProgress[prayerKey] !== undefined
-                  ? Math.round(
-                      (remaining * (progressPct / 100)) /
-                        (1 - progressPct / 100 || 1),
-                    )
-                  : 0;
+              const completed = completedQaza?.[prayerKey] ?? 0;
 
               return (
                 <PrayerLedgerRow
@@ -969,19 +964,23 @@ export default function Qaza() {
                   completed={completed}
                   progressPct={progressPct}
                   onMakeUp={() => {
-                    logCompletedQaza(prayerKey, 1);
-                    toast.success(
-                      `Recorded 1 Qaza ${meta.name} completed!`,
-                      {
-                        description: "May Allah accept your worship.",
-                      },
-                    );
+                    const entry = logCompletedQaza(prayerKey, 1);
+                    if (entry) {
+                      toast.success(
+                        `Recorded 1 Qaza ${meta.name} completed!`,
+                        {
+                          description: "May Allah accept your worship.",
+                        },
+                      );
+                    }
                   }}
                   onSetRemaining={(newCount) => {
-                    setAmount(prayerKey, newCount);
-                    toast.success(
-                      `Updated remaining ${meta.name} debt to ${newCount}.`,
-                    );
+                    const adj = setAmount(prayerKey, newCount);
+                    if (adj !== undefined) {
+                      toast.success(
+                        `Updated remaining ${meta.name} debt to ${newCount}.`,
+                      );
+                    }
                   }}
                 />
               );

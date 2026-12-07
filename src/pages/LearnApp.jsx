@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import BottomNav from "@/components/BottomNav";
 import {
   Search,
@@ -342,8 +342,15 @@ function InteractiveStepCard({
   onToggleComplete,
 }) {
   const [copied, setCopied] = useState(false);
+  const copyTimeoutRef = useRef(null);
 
-  const handleCopy = () => {
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+    };
+  }, []);
+
+  const handleCopy = async () => {
     const textToCopy = [
       step.arabic || "",
       step.transliteration || "",
@@ -353,9 +360,14 @@ function InteractiveStepCard({
       .join("\n");
 
     if (navigator.clipboard && textToCopy) {
-      navigator.clipboard.writeText(textToCopy);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      try {
+        await navigator.clipboard.writeText(textToCopy);
+        setCopied(true);
+        if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+        copyTimeoutRef.current = setTimeout(() => setCopied(false), 2000);
+      } catch (err) {
+        console.warn("[LearnApp] Clipboard copy failed:", err);
+      }
     }
   };
 
@@ -670,11 +682,15 @@ export default function Learn() {
     }
   };
 
-  // Filter steps by selected Rak'ah filter if specified
+  // Filter steps by selected Rak'ah filter if specified, preserving original index
   const displayedSteps = useMemo(() => {
     if (!selectedTopic || !selectedTopic.steps) return [];
-    if (selectedRakahFilter === "all") return selectedTopic.steps;
-    return selectedTopic.steps.filter((s) => s.rakah === selectedRakahFilter);
+    const indexed = selectedTopic.steps.map((s, originalIdx) => ({
+      ...s,
+      _originalIdx: originalIdx,
+    }));
+    if (selectedRakahFilter === "all") return indexed;
+    return indexed.filter((s) => s.rakah === selectedRakahFilter);
   }, [selectedTopic, selectedRakahFilter]);
 
   return (
@@ -857,12 +873,12 @@ export default function Learn() {
             {displayedSteps.length > 0 ? (
               <div className="space-y-6 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px before:h-full before:w-0.5 before:bg-border">
                 {displayedSteps.map((step, idx) => {
-                  const stepId = `${selectedTopic.id}-step-${step.rakah || 1}-${idx}`;
+                  const stepId = `${selectedTopic.id}-step-${step.rakah || 1}-${step._originalIdx}`;
                   const isDone = completedStepIds.includes(stepId);
 
                   return (
                     <InteractiveStepCard
-                      key={idx}
+                      key={stepId}
                       step={step}
                       index={idx}
                       genderTrack={genderTrack}
@@ -1041,7 +1057,7 @@ export default function Learn() {
                   const isDone = completedLessons.includes(topic.id);
                   return (
                     <button
-                      key={idx}
+                      key={topic.id}
                       onClick={() => openTopic(topic)}
                       className="w-full flex items-center gap-4 p-4 rounded-3xl border border-border bg-card hover:border-primary/40 hover:shadow-md active:scale-[0.98] transition-all duration-300 text-left group relative overflow-hidden"
                     >
@@ -1157,9 +1173,9 @@ export default function Learn() {
                 </div>
                 {searchResults.length > 0 ? (
                   <div className="space-y-3">
-                    {searchResults.map((topic, i) => (
+                    {searchResults.map((topic) => (
                       <button
-                        key={i}
+                        key={`${topic.categoryName}-${topic.id}`}
                         onClick={() => {
                           const targetCat =
                             CATEGORIES.find(
@@ -1277,12 +1293,12 @@ export default function Learn() {
                             const found = SALAH_CURRICULUM.find(
                               (t) => t.id === recentLesson.id,
                             );
-                            if (found) openTopic(found);
+                            if (found) openTopic(found, cat.title);
                           } else {
                             const found = (
                               OTHER_TOPICS[cat.title] || OTHER_TOPICS.default
                             ).find((t) => t.id === recentLesson.id);
-                            if (found) openTopic(found);
+                            if (found) openTopic(found, cat.title);
                           }
                         }
                       }}
@@ -1376,7 +1392,7 @@ export default function Learn() {
                             className="group-hover:translate-x-1 transition-transform opacity-70 group-hover:opacity-100"
                           />
                         </div>
-                      </button>
+                        </button>
                     ))}
                   </div>
                 </div>

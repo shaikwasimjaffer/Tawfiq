@@ -16,7 +16,8 @@ export function getRegisteredUsers() {
   try {
     const raw = localStorage.getItem(USERS_INDEX_KEY);
     return raw ? JSON.parse(raw) : {};
-  } catch {
+  } catch (err) {
+    console.warn("[UserStorage] Failed to parse registered users:", err);
     return {};
   }
 }
@@ -107,13 +108,26 @@ export function updateUserPassword(email, newPassword) {
   }
 }
 
+function hashEmailId(email) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < email.length; i++) {
+    const c = email.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + i;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `usr_${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
+}
+
 /**
  * Initializes a new user profile with clean spiritual defaults
  */
 export function createUserVault(email, name = "", authProvider = "email", avatarUrl = "", password = "") {
   const cleanEmail = email.toLowerCase().trim();
   const cleanName = name.trim() || cleanEmail.split("@")[0].replace(/[._-]/g, " ").replace(/\b\w/g, l => l.toUpperCase());
-  const id = `usr_${btoa(cleanEmail).replace(/[^a-zA-Z0-9]/g, "").slice(0, 16)}`;
+  const id = hashEmailId(cleanEmail);
 
   const newUser = {
     id,
@@ -147,17 +161,26 @@ export function createUserVault(email, name = "", authProvider = "email", avatar
  */
 export function setActiveUserSession(user, token = null) {
   if (!user) {
-    localStorage.removeItem(ACTIVE_USER_KEY);
-    localStorage.removeItem(ACTIVE_TOKEN_KEY);
+    try {
+      localStorage.removeItem(ACTIVE_USER_KEY);
+      localStorage.removeItem(ACTIVE_TOKEN_KEY);
+    } catch (err) {
+      console.warn("[UserStorage] Failed to clear active user session:", err);
+    }
     return;
   }
 
   const registered = saveRegisteredUser(user);
-  const sessionUser = registered || user;
+  const rawSessionUser = registered || user;
+  const { password: _omitted, ...sessionUser } = rawSessionUser;
   const authToken = token || `tawfiq_tok_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
-  localStorage.setItem(ACTIVE_USER_KEY, JSON.stringify(sessionUser));
-  localStorage.setItem(ACTIVE_TOKEN_KEY, authToken);
+  try {
+    localStorage.setItem(ACTIVE_USER_KEY, JSON.stringify(sessionUser));
+    localStorage.setItem(ACTIVE_TOKEN_KEY, authToken);
+  } catch (err) {
+    console.error("[UserStorage] Failed to persist active user session:", err);
+  }
 
   // Dispatch auth event so all open tabs and components react immediately
   if (typeof window !== "undefined") {
@@ -171,8 +194,12 @@ export function setActiveUserSession(user, token = null) {
  * Clears active user session
  */
 export function clearActiveUserSession() {
-  localStorage.removeItem(ACTIVE_USER_KEY);
-  localStorage.removeItem(ACTIVE_TOKEN_KEY);
+  try {
+    localStorage.removeItem(ACTIVE_USER_KEY);
+    localStorage.removeItem(ACTIVE_TOKEN_KEY);
+  } catch (err) {
+    console.warn("[UserStorage] Failed to clear active user session:", err);
+  }
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("tawfiq_auth_state_changed", { detail: { user: null } }));
   }

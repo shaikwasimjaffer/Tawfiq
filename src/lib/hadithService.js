@@ -151,7 +151,9 @@ export function getSavedHadiths(userScope = "") {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch {}
+  } catch (err) {
+    console.warn("[hadithService] Failed to read saved hadiths:", err);
+  }
   return [];
 }
 
@@ -190,7 +192,9 @@ export function toggleSaveHadith(hadith, userScope = "") {
 
   try {
     localStorage.setItem(key, JSON.stringify(updated));
-  } catch {}
+  } catch (err) {
+    console.warn("[hadithService] Failed to save hadith bookmark:", err);
+  }
   return updated;
 }
 
@@ -228,7 +232,9 @@ export function recordHadithView(hadith, userScope = "") {
     };
     filtered.unshift(item);
     localStorage.setItem(historyKey, JSON.stringify(filtered.slice(0, 50)));
-  } catch {}
+  } catch (err) {
+    console.warn("[hadithService] Failed to record hadith view:", err);
+  }
 }
 
 export function getHadithHistory(userScope = "") {
@@ -236,7 +242,9 @@ export function getHadithHistory(userScope = "") {
   try {
     const raw = localStorage.getItem(historyKey);
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch (err) {
+    console.warn("[hadithService] Failed to read hadith history:", err);
+  }
   return [];
 }
 
@@ -246,7 +254,9 @@ export function clearHadithHistory(userScope = "") {
   try {
     localStorage.removeItem(historyKey);
     localStorage.removeItem(exploredKey);
-  } catch {}
+  } catch (err) {
+    console.warn("[hadithService] Failed to clear hadith history:", err);
+  }
 }
 
 export function getHadithInsights(userScope = "") {
@@ -257,7 +267,9 @@ export function getHadithInsights(userScope = "") {
   try {
     const rawExplored = localStorage.getItem(exploredKey);
     if (rawExplored) explored = JSON.parse(rawExplored);
-  } catch {}
+  } catch (err) {
+    console.warn("[hadithService] Failed to read explored collections:", err);
+  }
 
   return {
     totalAvailableHadiths: 50884,

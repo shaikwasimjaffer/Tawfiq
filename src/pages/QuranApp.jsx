@@ -223,11 +223,19 @@ function juzOfAyah(surah, ayah) {
 // ─── API helpers ─────────────────────────────────────────────────────────────
 const API = "https://api.alquran.cloud/v1";
 
+async function fetchJsonChecked(url) {
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
 async function fetchSurah(number, edition = "en.asad") {
   const [arRes, enRes, transRes] = await Promise.all([
-    fetch(`${API}/surah/${number}`).then((r) => r.json()),
-    fetch(`${API}/surah/${number}/${edition}`).then((r) => r.json()),
-    fetch(`${API}/surah/${number}/en.transliteration`).then((r) => r.json()),
+    fetchJsonChecked(`${API}/surah/${number}`),
+    fetchJsonChecked(`${API}/surah/${number}/${edition}`),
+    fetchJsonChecked(`${API}/surah/${number}/en.transliteration`).catch(() => ({ data: { ayahs: [] } })),
   ]);
   const ar = arRes.data?.ayahs || [];
   const en = enRes.data?.ayahs || [];
@@ -245,9 +253,9 @@ async function fetchSurah(number, edition = "en.asad") {
 
 async function fetchJuzData(number, edition = "en.asad") {
   const [arRes, enRes, transRes] = await Promise.all([
-    fetch(`${API}/juz/${number}`).then((r) => r.json()),
-    fetch(`${API}/juz/${number}/${edition}`).then((r) => r.json()),
-    fetch(`${API}/juz/${number}/en.transliteration`).then((r) => r.json()),
+    fetchJsonChecked(`${API}/juz/${number}`),
+    fetchJsonChecked(`${API}/juz/${number}/${edition}`),
+    fetchJsonChecked(`${API}/juz/${number}/en.transliteration`).catch(() => ({ data: { ayahs: [] } })),
   ]);
   const ar = arRes.data?.ayahs || [];
   const en = enRes.data?.ayahs || [];
@@ -305,7 +313,9 @@ export default function QuranPage() {
     LS.get("tawfiq_quran_fontsize", 30),
   );
 
-  const [showWordByWord, setShowWordByWord] = useState(false);
+  const [showWordByWord, setShowWordByWord] = useState(() =>
+    LS.get("tawfiq_quran_wbw", false),
+  );
   const [showTransliteration, setShowTransliteration] = useState(() =>
     LS.get("tawfiq_quran_transliteration", false),
   );
@@ -324,12 +334,14 @@ export default function QuranPage() {
 
   const audioRef = useRef(null);
   const verseRefs = useRef({});
-  const stateRef = useRef({ isAutoPlay, verses });
+  const stateRef = useRef({ isAutoPlay, verses, reciter });
+  const loadRequestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
   const lastRead = LS.get(KEY_LAST, null);
 
   useEffect(() => {
-    stateRef.current = { isAutoPlay, verses };
-  }, [isAutoPlay, verses]);
+    stateRef.current = { isAutoPlay, verses, reciter };
+  }, [isAutoPlay, verses, reciter]);
 
   const filteredSurahs = useMemo(() => {
     if (!search) return SURAHS;
@@ -342,37 +354,59 @@ export default function QuranPage() {
     );
   }, [search]);
 
-  async function openSurah(surahNum) {
+  async function openSurah(surahNum, targetEdition = edition) {
+    const reqId = ++loadRequestIdRef.current;
     setSelectedSurah(surahNum);
     setSelectedJuz(null);
     setView("reader");
     setLoadingVerses(true);
     setVerses([]);
-    const data = await fetchSurah(surahNum, edition).catch(() => []);
-    setVerses(data);
-    setLoadingVerses(false);
-    LS.set(KEY_LAST, {
-      surah: surahNum,
-      ayah: 1,
-      name: SURAHS[surahNum - 1][1],
-    });
+    try {
+      const data = await fetchSurah(surahNum, targetEdition);
+      if (loadRequestIdRef.current !== reqId || !isMountedRef.current) return;
+      setVerses(data);
+      setLoadingVerses(false);
+      if (data.length > 0) {
+        LS.set(KEY_LAST, {
+          surah: surahNum,
+          ayah: 1,
+          name: SURAHS[surahNum - 1][1],
+        });
 
-    const today = new Date().toISOString().slice(0, 10);
-    const pages = LS.get(KEY_PAGES, {});
-    pages[today] =
-      (pages[today] || 0) + Math.ceil((SURAHS[surahNum - 1][3] || 10) / 15);
-    LS.set(KEY_PAGES, pages);
+        const today = new Date().toISOString().slice(0, 10);
+        const pages = LS.get(KEY_PAGES, {});
+        pages[today] =
+          (pages[today] || 0) + Math.ceil((SURAHS[surahNum - 1][3] || 10) / 15);
+        LS.set(KEY_PAGES, pages);
+      }
+    } catch (err) {
+      if (loadRequestIdRef.current !== reqId || !isMountedRef.current) return;
+      console.warn("[QuranApp] Failed to fetch Surah:", err);
+      toast.error("Could not load Surah verses. Please check your connection.");
+      setVerses([]);
+      setLoadingVerses(false);
+    }
   }
 
-  async function openJuz(juzNum) {
+  async function openJuz(juzNum, targetEdition = edition) {
+    const reqId = ++loadRequestIdRef.current;
     setSelectedJuz(juzNum);
     setSelectedSurah(null);
     setView("reader");
     setLoadingVerses(true);
     setVerses([]);
-    const data = await fetchJuzData(juzNum, edition).catch(() => []);
-    setVerses(data);
-    setLoadingVerses(false);
+    try {
+      const data = await fetchJuzData(juzNum, targetEdition);
+      if (loadRequestIdRef.current !== reqId || !isMountedRef.current) return;
+      setVerses(data);
+      setLoadingVerses(false);
+    } catch (err) {
+      if (loadRequestIdRef.current !== reqId || !isMountedRef.current) return;
+      console.warn("[QuranApp] Failed to fetch Juz:", err);
+      toast.error("Could not load Juz verses. Please check your connection.");
+      setVerses([]);
+      setLoadingVerses(false);
+    }
   }
 
   function toggleBookmark(surahNum, ayahNum, ayahText, surahName) {
@@ -394,8 +428,19 @@ export default function QuranPage() {
     LS.set(KEY_BKMK, next);
   }
 
+  function stopAudio() {
+    if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setPlayingAyah(null);
+    setAudioPlaying(false);
+  }
+
   function playAyah(globalNumber) {
     if (audioRef.current) {
+      audioRef.current.onended = null;
       audioRef.current.pause();
       audioRef.current = null;
     }
@@ -405,19 +450,30 @@ export default function QuranPage() {
       return;
     }
 
+    const activeReciter = stateRef.current.reciter || reciter;
     const audio = new Audio(
-      `https://cdn.islamic.network/quran/audio/128/${reciter}/${globalNumber}.mp3`,
+      `https://cdn.islamic.network/quran/audio/128/${activeReciter}/${globalNumber}.mp3`,
     );
     audioRef.current = audio;
     audio
       .play()
       .then(() => {
+        if (!isMountedRef.current) {
+          audio.pause();
+          return;
+        }
         setPlayingAyah(globalNumber);
         setAudioPlaying(true);
       })
-      .catch((e) => console.log(e));
+      .catch((err) => {
+        console.warn("[QuranApp] Ayah playback failed:", err);
+        toast.error("Unable to play verse audio.");
+        setPlayingAyah(null);
+        setAudioPlaying(false);
+      });
 
     audio.onended = () => {
+      if (!isMountedRef.current) return;
       setPlayingAyah(null);
       setAudioPlaying(false);
       const currentRefState = stateRef.current;
@@ -450,7 +506,15 @@ export default function QuranPage() {
   };
 
   useEffect(() => {
-    return () => audioRef.current?.pause();
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (audioRef.current) {
+        audioRef.current.onended = null;
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
   }, []);
 
   return (
@@ -573,6 +637,7 @@ export default function QuranPage() {
           onBookmark={toggleBookmark}
           playingAyah={playingAyah}
           onPlayAyah={playAyah}
+          onStopAudio={stopAudio}
           isAutoPlay={isAutoPlay}
           setIsAutoPlay={setIsAutoPlay}
           audioRef={audioRef}
@@ -749,6 +814,10 @@ export default function QuranPage() {
         setEdition={(ed) => {
           setEdition(ed);
           LS.set("tawfiq_quran_edition", ed);
+          if (view === "reader") {
+            if (selectedJuz) openJuz(selectedJuz, ed);
+            else if (selectedSurah) openSurah(selectedSurah, ed);
+          }
         }}
         editions={EDITIONS}
         verses={verses}
@@ -1038,7 +1107,7 @@ function QuranSettingsModal({
             <div>
               <h4 className="text-sm font-bold text-foreground">Jump to Ayah</h4>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Navigate directly to any verse (1 to ${verses.length})
+                Navigate directly to any verse (1 to {verses.length})
               </p>
             </div>
             <form onSubmit={handleJump} className="flex items-center gap-1.5 flex-shrink-0">
@@ -1082,6 +1151,7 @@ function ReaderView({
   onBookmark,
   playingAyah,
   onPlayAyah,
+  onStopAudio,
   isAutoPlay,
   setIsAutoPlay,
   audioRef,
@@ -1314,8 +1384,8 @@ function ReaderView({
             {playingAyah ? (
               <button
                 onClick={() => {
-                  audioRef.current?.pause();
-                  setPlayingAyah(null);
+                  if (onStopAudio) onStopAudio();
+                  else audioRef.current?.pause();
                 }}
                 className="p-3 bg-secondary text-foreground hover:bg-muted rounded-full transition-colors"
               >

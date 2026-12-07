@@ -31,6 +31,7 @@ import {
   toggleSaveHadith,
 } from "@/lib/hadithService";
 import { getLocalDateString } from "@/lib/prayerUtils";
+import { useAuth } from "@/lib/AuthContext";
 import { toast } from "sonner";
 
 const PAGE_SIZE = 15;
@@ -50,16 +51,31 @@ export default function HadithCollectionsView({ onBack }) {
   const [sortOrder, setSortOrder] = useState("original"); // 'original' | 'asc' | 'desc' | 'saved_first'
   const [displayCount, setDisplayCount] = useState(PAGE_SIZE);
 
+  const { user } = useAuth();
+  const userScope = user?.id ? `u_${user.id}_` : "";
+
   // Loaded Hadiths for selected book
   const [currentHadiths, setCurrentHadiths] = useState([]);
   const [loadingHadiths, setLoadingHadiths] = useState(false);
   const [errorHadiths, setErrorHadiths] = useState(null);
-  const [savedHadiths, setSavedHadiths] = useState(() => getSavedHadiths(""));
+  const [savedHadiths, setSavedHadiths] = useState(() => getSavedHadiths(userScope));
+
+  useEffect(() => {
+    setSavedHadiths(getSavedHadiths(userScope));
+  }, [userScope]);
 
   // Reader Modal State
   const [activeReadingHadith, setActiveReadingHadith] = useState(null);
   const [readerFontSize, setReaderFontSize] = useState("normal"); // 'normal' | 'large'
   const [isPlayingReaderAudio, setIsPlayingReaderAudio] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   // Load collections & daily hadith on mount
   useEffect(() => {
@@ -103,6 +119,10 @@ export default function HadithCollectionsView({ onBack }) {
         if (selectedChapterId !== "all") {
           const data = await getChapterHadiths(selectedBookKey, selectedChapterId);
           if (!mounted) return;
+          if (!data) {
+            setErrorHadiths("Failed to load Hadith records.");
+            return;
+          }
           const chapterName =
             activeCollection?.chapters?.find(
               (c) => String(c.id) === String(selectedChapterId),
@@ -118,6 +138,10 @@ export default function HadithCollectionsView({ onBack }) {
         } else {
           const data = await getBookHadiths(selectedBookKey);
           if (!mounted) return;
+          if (!data) {
+            setErrorHadiths("Failed to load Hadith records.");
+            return;
+          }
           const chaptersMap = new Map();
           (data?.chapters || []).forEach((c) =>
             chaptersMap.set(String(c.id), c.english),
@@ -138,15 +162,17 @@ export default function HadithCollectionsView({ onBack }) {
       }
     }
 
-    loadData();
+    if (collections.length > 0) {
+      loadData();
+    }
     return () => {
       mounted = false;
     };
-  }, [selectedBookKey, selectedChapterId, activeCollection]);
+  }, [selectedBookKey, selectedChapterId, collections.length]);
 
   // Toggle bookmark / save
   const handleToggleSave = (hadith) => {
-    const updated = toggleSaveHadith(hadith, "");
+    const updated = toggleSaveHadith(hadith, userScope);
     setSavedHadiths(updated);
   };
 
@@ -499,7 +525,7 @@ export default function HadithCollectionsView({ onBack }) {
             </button>
 
             <span className="text-xs font-bold text-primary px-3 py-1 rounded-full bg-primary/10">
-              {activeCollection?.hadithsCount.toLocaleString()} Hadiths
+              {activeCollection?.hadithsCount?.toLocaleString() ?? 0} Hadiths
             </span>
           </div>
 
@@ -787,3 +813,4 @@ export default function HadithCollectionsView({ onBack }) {
     </div>
   );
 }
+

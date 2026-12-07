@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   CheckCircle2,
   ShieldCheck,
@@ -79,6 +79,12 @@ export default function Step5ReviewAndConfirm({
     ...customTargets,
   }));
 
+  useEffect(() => {
+    if (!customTargets || Object.keys(customTargets).length === 0) {
+      setEditableTargets({ ...calculationResult.roundedTargets });
+    }
+  }, [calculationResult.roundedTargets, customTargets]);
+
   function handleTargetChange(prayerKey, val) {
     const n = Math.max(0, parseInt(val, 10) || 0);
     const updated = { ...editableTargets, [prayerKey]: n };
@@ -87,7 +93,7 @@ export default function Step5ReviewAndConfirm({
   }
 
   function handleRoundingChange(newPolicy) {
-    updateWizardData({ roundingPolicy: newPolicy });
+    updateWizardData({ roundingPolicy: newPolicy, customTargets: null });
   }
 
   return (
@@ -277,7 +283,10 @@ export default function Step5ReviewAndConfirm({
         <div className="p-3 rounded-xl bg-[#134D37]/10 dark:bg-[#134D37]/25 border border-[#134D37]/30 flex items-center justify-between">
           <span className="font-bold text-xs text-foreground">Total Starting Qaza Target:</span>
           <span className="text-lg font-black text-[#134D37] dark:text-emerald-400 tabular-nums">
-            {Object.values(editableTargets).reduce((a, b) => a + b, 0).toLocaleString()} prayers
+            {calculationResult.activePrayers
+              .reduce((sum, p) => sum + (editableTargets[p] ?? 0), 0)
+              .toLocaleString()}{" "}
+            prayers
           </span>
         </div>
       </div>

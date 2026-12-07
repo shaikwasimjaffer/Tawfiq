@@ -119,7 +119,11 @@ export function mergeDateIntervals(intervals = []) {
     const prev = merged[merged.length - 1];
 
     // If current interval starts before or on the day immediately after previous interval
-    const prevEndNextDay = new Date(prev.end.getTime() + 24 * 60 * 60 * 1000);
+    const prevEndNextDay = new Date(
+      prev.end.getFullYear(),
+      prev.end.getMonth(),
+      prev.end.getDate() + 1,
+    );
     if (current.start.getTime() <= prevEndNextDay.getTime()) {
       if (current.end.getTime() > prev.end.getTime()) {
         prev.end = current.end;
@@ -337,9 +341,17 @@ export function analyzeTimelineContinuity(periods = []) {
         overlapEndDate: current.end.getTime() < next.end.getTime() ? current.rawEnd : next.rawEnd,
       });
     } else {
-      const nextDayAfterCurrent = new Date(current.end.getTime() + 24 * 60 * 60 * 1000);
+      const nextDayAfterCurrent = new Date(
+        current.end.getFullYear(),
+        current.end.getMonth(),
+        current.end.getDate() + 1,
+      );
       if (nextDayAfterCurrent.getTime() < next.start.getTime()) {
-        const gapEnd = new Date(next.start.getTime() - 24 * 60 * 60 * 1000);
+        const gapEnd = new Date(
+          next.start.getFullYear(),
+          next.start.getMonth(),
+          next.start.getDate() - 1,
+        );
         gaps.push({
           between: `${current.label} and ${next.label}`,
           gapStartDate: formatLocalDate(nextDayAfterCurrent),

@@ -607,7 +607,10 @@ export async function retrieveEvidencePacket(query, history = [], userCoachingCo
     "extraterrestrial",
     "mars colonization",
   ];
-  const isModernOutOfScope = outOfScopeTokens.some((tok) => lowerQ.includes(tok));
+  const isModernOutOfScope = outOfScopeTokens.some((tok) => {
+    const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`\\b${escaped}\\b`, "i").test(lowerQ);
+  });
 
   let sufficiency = "sufficient";
   if (isModernOutOfScope) {

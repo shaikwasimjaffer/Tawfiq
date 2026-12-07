@@ -97,7 +97,7 @@ export default function HistoryAuditModal({
                   </div>
 
                   {/* Undo Button on most recent active entry */}
-                  {idx === 0 && !isReversed && (
+                  {idx === 0 && !isReversed && item.type !== "reversal" && (
                     <button
                       type="button"
                       onClick={() => onUndo()}

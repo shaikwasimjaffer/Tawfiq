@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   X,
   CheckCircle2,
@@ -20,6 +20,15 @@ export default function SalahQuizModal({ isOpen, onClose, onQuizComplete }) {
   const [selectedAnswers, setSelectedAnswers] = useState({}); // { [questionIndex]: optionIndex }
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [showExplanation, setShowExplanation] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setCurrentIndex(0);
+      setSelectedAnswers({});
+      setIsSubmitted(false);
+      setShowExplanation(false);
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -225,7 +234,7 @@ export default function SalahQuizModal({ isOpen, onClose, onQuizComplete }) {
                 </div>
 
                 <p className="text-sm font-medium text-muted-foreground mt-2">
-                  {score === 10
+                  {score === totalQuestions
                     ? "Māshā'Allāh! Perfect score! You have mastered the essentials of Salah."
                     : score >= 7
                     ? "Alḥamdulillāh! Great job! You have a strong grasp of Salah fundamentals."
