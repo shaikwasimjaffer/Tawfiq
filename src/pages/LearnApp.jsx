@@ -410,10 +410,15 @@ function InteractiveStepCard({
           </div>
         </div>
 
-        {/* Step Detailed Text */}
-        <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-line font-medium">
-          {step.text}
-        </p>
+        {/* Step Detailed Text — Structured Action Guide */}
+        <div className="bg-secondary/35 dark:bg-secondary/20 border border-border/60 rounded-2xl p-4">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-primary/80 block mb-1">
+            How to Perform
+          </span>
+          <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-line font-medium">
+            {step.text}
+          </p>
+        </div>
 
         {/* Dynamic Gender Posture Notes */}
         {genderTrack === "women" && step.womenNote && (
@@ -459,14 +464,17 @@ function InteractiveStepCard({
 
         {/* Arabic Text & Audio Player — Permanently Displayed Without Hide/Unhide */}
         {(step.arabic || step.translation) && (
-          <div className="bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-100 dark:border-emerald-900/40 rounded-2xl p-5 space-y-4">
-            {/* Header row with Audio Player & Copy Button */}
-            <div className="flex flex-col gap-2.5 border-b border-emerald-200/40 dark:border-emerald-900/40 pb-3">
-              <div className="flex items-center justify-end">
+          <div className="bg-gradient-to-b from-emerald-50/85 to-emerald-50/45 dark:from-emerald-950/35 dark:to-emerald-950/15 border border-emerald-200/70 dark:border-emerald-800/40 rounded-2xl p-5 space-y-4 shadow-sm">
+            {/* Header row with Recitation label, Copy Button & Audio Player */}
+            <div className="flex flex-col gap-3 border-b border-emerald-200/50 dark:border-emerald-800/40 pb-3.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-800 dark:text-emerald-300">
+                  What to Recite
+                </span>
                 <button
                   onClick={handleCopy}
                   title="Copy Arabic & translation"
-                  className="px-2.5 py-1 rounded-lg bg-emerald-100/80 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200 text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 flex-shrink-0 cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-emerald-100/90 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200 text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 flex-shrink-0 cursor-pointer"
                 >
                   {copied ? (
                     <Check size={12} className="text-emerald-700" />
@@ -487,7 +495,7 @@ function InteractiveStepCard({
             {step.arabic && (
               <p
                 dir="rtl"
-                className="text-2xl sm:text-3xl font-arabic text-right text-emerald-950 dark:text-emerald-100 leading-[2.2] pt-1 break-words"
+                className="text-2xl sm:text-[28px] font-arabic text-right text-emerald-950 dark:text-emerald-50 leading-[2.35] pt-1 break-words"
               >
                 {step.arabic}
               </p>

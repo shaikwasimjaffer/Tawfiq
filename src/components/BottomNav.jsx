@@ -157,27 +157,47 @@ export default function BottomNav() {
         paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0.75rem))",
       }}
     >
-      {/* Shell Container: Constrained to application content width */}
-      <div className="w-full max-w-md px-4 pointer-events-none box-border">
-        {/* Navigation Surface: 38px rounded outer container, warm ivory, thin #E7E2D9 border */}
+      {/* Shell Container: Constrained to compact iOS dock width */}
+      <div className="w-full max-w-[400px] px-5 pointer-events-none box-border">
+        {/* Navigation Surface: True iOS / BookMyShow-style Liquid Glass floating pill */}
         <nav
           role="navigation"
           aria-label="Main Navigation"
-          className="pointer-events-auto w-full h-[64px] bg-[#FFFEFB] dark:bg-[#161C19] border border-[#E7E2D9] dark:border-stone-800 rounded-[38px] p-1.5 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.05),0_1px_3px_0_rgba(0,0,0,0.03)] relative box-border"
+          className="pointer-events-auto w-full h-[56px] bg-white/40 dark:bg-[#161C19]/45 border border-white/75 dark:border-white/15 rounded-[34px] p-1 shadow-[0_12px_36px_rgba(0,0,0,0.12),0_3px_10px_rgba(0,0,0,0.06),inset_0_1.5px_1.5px_rgba(255,255,255,0.95),inset_0_-1px_1.5px_rgba(0,0,0,0.06)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.55),inset_0_1.5px_1px_rgba(255,255,255,0.22),inset_0_-1px_1.5px_rgba(0,0,0,0.35)] relative box-border overflow-hidden"
+          style={{
+            backdropFilter: "blur(32px) saturate(200%)",
+            WebkitBackdropFilter: "blur(32px) saturate(200%)",
+          }}
         >
+          {/* Diagonal liquid-glass light refraction sheen */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-[38px]"
+            style={{
+              background:
+                "linear-gradient(135deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.14) 45%, rgba(255,255,255,0.02) 100%)",
+            }}
+          />
+
           {/* Inner Flex Row */}
           <div
             ref={containerRef}
             className="relative w-full h-full flex items-center box-border"
           >
-            {/* Sliding Subdued Green Indicator (300ms cubic-bezier(0.32, 1.15, 0.52, 1) subtle spring finish) */}
+            {/* Sliding Glossy Green Glass Indicator */}
             <div
               aria-hidden="true"
-              className="bottom-nav-indicator absolute top-0 bottom-0 left-0 h-full rounded-[32px] bg-[#244A3A] dark:bg-[#1D3D30] pointer-events-none z-10 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] will-change-transform motion-reduce:transition-none"
+              className="bottom-nav-indicator absolute top-0 bottom-0 left-0 h-full rounded-[32px] pointer-events-none z-10 will-change-transform motion-reduce:transition-none"
               style={{
                 width: indicatorStyle.width > 0 ? `${indicatorStyle.width}px` : "20%",
                 transform: `translateX(${indicatorStyle.left}px)`,
                 opacity: indicatorStyle.opacity,
+                background:
+                  "linear-gradient(180deg, rgba(44, 90, 71, 0.92) 0%, rgba(30, 65, 50, 0.88) 100%)",
+                backdropFilter: "blur(12px)",
+                WebkitBackdropFilter: "blur(12px)",
+                boxShadow:
+                  "0 4px 14px rgba(36, 74, 58, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.38), inset 0 -1px 1px rgba(0, 0, 0, 0.15)",
                 transition:
                   "transform 300ms cubic-bezier(0.32, 1.15, 0.52, 1), width 300ms cubic-bezier(0.32, 1.15, 0.52, 1), opacity 150ms ease-out",
               }}
@@ -200,7 +220,7 @@ export default function BottomNav() {
                     style={{ background: "transparent" }}
                   >
                     <Compass3DIcon
-                      size={38}
+                      size={34}
                       className={`transition-all duration-200 group-hover:scale-105 group-hover:brightness-105 ${
                         isActive ? "scale-105 drop-shadow-[0_3px_10px_rgba(21,62,45,0.45)]" : "opacity-95"
                       }`}
@@ -222,19 +242,19 @@ export default function BottomNav() {
                   className="flex-1 min-w-0 h-full flex flex-col items-center justify-center relative z-20 select-none group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244A3A] rounded-[30px] box-border px-1 active:scale-[0.93] transition-all duration-150"
                 >
                   <Icon
-                    size={20}
+                    size={18}
                     strokeWidth={isActive ? 2.2 : 1.8}
                     className={`shrink-0 transition-colors duration-200 ${
                       isActive
                         ? "text-[#FFFFFF]"
-                        : "text-[#77766F] group-hover:text-[#4A4944] dark:text-stone-400 dark:group-hover:text-stone-200"
+                        : "text-[#4A4944]/80 group-hover:text-[#1F1E1B] dark:text-stone-300/80 dark:group-hover:text-white"
                     }`}
                   />
                   <span
-                    className={`text-[12px] tracking-tight mt-1 leading-none transition-colors duration-200 truncate max-w-full text-center px-0.5 ${
+                    className={`text-[11px] tracking-tight mt-0.5 leading-none transition-colors duration-200 truncate max-w-full text-center px-0.5 ${
                       isActive
                         ? "font-medium text-[#FFFFFF]"
-                        : "font-normal text-[#77766F] group-hover:text-[#4A4944] dark:text-stone-400 dark:group-hover:text-stone-200"
+                        : "font-normal text-[#4A4944]/80 group-hover:text-[#1F1E1B] dark:text-stone-300/80 dark:group-hover:text-white"
                     }`}
                   >
                     {item.label}
