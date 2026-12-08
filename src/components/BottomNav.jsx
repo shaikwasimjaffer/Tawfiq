@@ -19,10 +19,10 @@ const NAV_ITEMS = [
     icon: Clock,
   },
   {
-    id: "quran",
-    label: "Quran",
-    path: "/quran",
-    icon: BookOpen,
+    id: "learn",
+    label: "Learn",
+    path: "/learn",
+    icon: GraduationCap,
   },
   {
     id: "qibla",
@@ -38,10 +38,10 @@ const NAV_ITEMS = [
     icon: Calculator,
   },
   {
-    id: "learn",
-    label: "Learn",
-    path: "/learn",
-    icon: GraduationCap,
+    id: "quran",
+    label: "Quran",
+    path: "/quran",
+    icon: BookOpen,
   },
 ];
 
@@ -63,7 +63,7 @@ export default function BottomNav() {
     if (currentPath === "/" || currentPath.startsWith("/prayers")) {
       return 0;
     }
-    if (currentPath.startsWith("/quran")) {
+    if (currentPath.startsWith("/learn")) {
       return 1;
     }
     if (currentPath.startsWith("/qibla")) {
@@ -72,7 +72,7 @@ export default function BottomNav() {
     if (currentPath.startsWith("/qaza")) {
       return 3;
     }
-    if (currentPath.startsWith("/learn")) {
+    if (currentPath.startsWith("/quran")) {
       return 4;
     }
     return -1;
