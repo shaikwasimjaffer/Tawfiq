@@ -372,39 +372,42 @@ function InteractiveStepCard({
   };
 
   return (
-    <div className="relative flex flex-col pl-14 transition-all duration-200">
-      {/* Clickable step circle — users can tap to toggle completion */}
-      <button
-        onClick={onToggleComplete}
-        title={isCompleted ? "Mark incomplete" : "Mark step complete"}
-        className={`absolute left-0 top-0 w-10 h-10 rounded-full flex items-center justify-center font-black text-sm ring-4 ring-background shadow-sm transition-all active:scale-95 cursor-pointer ${
-          isCompleted
-            ? "bg-primary text-white shadow-primary/20"
-            : "bg-secondary text-muted-foreground hover:bg-primary/20 hover:text-primary"
-        }`}
-      >
-        {isCompleted ? <CheckCircle2 size={20} /> : index + 1}
-      </button>
-
-      {/* Step Content Container — Always 100% visible and accessible */}
+    <div className="relative flex flex-col transition-all duration-200">
+      {/* Step Content Container — Full-width, spacious, and 100% accessible */}
       <div
         className={`bg-card border ${
           isCompleted ? "border-primary/50 shadow-sm" : "border-border"
         } rounded-3xl p-5 transition-all space-y-4`}
       >
-        {/* Step Header */}
-        <div>
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Step {index + 1}
-            </span>
-            {step.rakah && (
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-secondary text-muted-foreground border border-border">
-                Rak'ah {step.rakah}
+        {/* Step Header with integrated completion toggle */}
+        <div className="flex items-start gap-3.5">
+          <button
+            onClick={onToggleComplete}
+            title={isCompleted ? "Mark incomplete" : "Mark step complete"}
+            className={`w-9 h-9 rounded-full flex items-center justify-center font-black text-sm shrink-0 transition-all active:scale-95 cursor-pointer mt-0.5 ${
+              isCompleted
+                ? "bg-primary text-white shadow-sm shadow-primary/20"
+                : "bg-secondary text-muted-foreground hover:bg-primary/20 hover:text-primary"
+            }`}
+          >
+            {isCompleted ? <CheckCircle2 size={18} /> : index + 1}
+          </button>
+
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Step {index + 1}
               </span>
-            )}
+              {step.rakah && (
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-secondary text-muted-foreground border border-border">
+                  Rak'ah {step.rakah}
+                </span>
+              )}
+            </div>
+            <h3 className="font-bold text-foreground text-base sm:text-lg leading-snug">
+              {step.title}
+            </h3>
           </div>
-          <h3 className="font-bold text-foreground text-lg">{step.title}</h3>
         </div>
 
         {/* Step Detailed Text */}
@@ -458,29 +461,34 @@ function InteractiveStepCard({
         {(step.arabic || step.translation) && (
           <div className="bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-100 dark:border-emerald-900/40 rounded-2xl p-5 space-y-4">
             {/* Header row with Audio Player & Copy Button */}
-            <div className="flex items-center justify-between gap-2 border-b border-emerald-200/40 dark:border-emerald-900/40 pb-3">
+            <div className="flex flex-col gap-2.5 border-b border-emerald-200/40 dark:border-emerald-900/40 pb-3">
+              <div className="flex items-center justify-end">
+                <button
+                  onClick={handleCopy}
+                  title="Copy Arabic & translation"
+                  className="px-2.5 py-1 rounded-lg bg-emerald-100/80 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200 text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 flex-shrink-0 cursor-pointer"
+                >
+                  {copied ? (
+                    <Check size={12} className="text-emerald-700" />
+                  ) : (
+                    <Copy size={12} />
+                  )}
+                  <span>{copied ? "Copied" : "Copy"}</span>
+                </button>
+              </div>
               <AudioStepPlayer
                 arabicText={step.arabic}
                 transliteration={step.transliteration}
                 audioUrl={step.audioUrl}
               />
-              <button
-                onClick={handleCopy}
-                title="Copy Arabic & translation"
-                className="px-2.5 py-1 rounded-lg bg-emerald-100/80 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200 text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 flex-shrink-0"
-              >
-                {copied ? (
-                  <Check size={12} className="text-emerald-700" />
-                ) : (
-                  <Copy size={12} />
-                )}
-                <span>{copied ? "Copied" : "Copy"}</span>
-              </button>
             </div>
 
             {/* Arabic Script */}
             {step.arabic && (
-              <p className="text-2xl sm:text-3xl font-arabic text-right text-emerald-950 dark:text-emerald-100 leading-loose pt-1">
+              <p
+                dir="rtl"
+                className="text-2xl sm:text-3xl font-arabic text-right text-emerald-950 dark:text-emerald-100 leading-[2.2] pt-1 break-words"
+              >
                 {step.arabic}
               </p>
             )}
@@ -871,7 +879,7 @@ export default function Learn() {
 
             {/* Steps List — 100% Accessible, No Lock, Always Visible */}
             {displayedSteps.length > 0 ? (
-              <div className="space-y-6 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px before:h-full before:w-0.5 before:bg-border">
+              <div className="space-y-4">
                 {displayedSteps.map((step, idx) => {
                   const stepId = `${selectedTopic.id}-step-${step.rakah || 1}-${step._originalIdx}`;
                   const isDone = completedStepIds.includes(stepId);
