@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import {
   CheckCircle2,
@@ -1153,26 +1154,28 @@ export default function PrayerDashboard() {
       </main>
 
       {/* Slide-up Bottom Sheet (Pulls up from the bottom of the screen) */}
-      {selectedPrayerForLog && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Log status for ${PRAYER_NAMES[selectedPrayerForLog]}`}
-          className="fixed inset-0 z-[70] flex flex-col justify-end"
-        >
-          {/* Backdrop with soft blur */}
+      {selectedPrayerForLog &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            onClick={() => setSelectedPrayerForLog(null)}
-            className="fixed inset-0 bg-stone-900/50 backdrop-blur-[2px] transition-opacity duration-300 animate-in fade-in"
-          />
-
-          {/* Bottom Sheet Drawer content - max-h-[88dvh], rounded-t-[28px], smooth slide-up, safe bottom padding */}
-          <div
-            className="relative w-full max-w-md mx-auto bg-[#FAF8F5] rounded-t-[28px] shadow-[0_-10px_40px_rgba(0,0,0,0.22)] border-t border-[#E5DFD5] p-4.5 pt-3 z-10 animate-in slide-in-from-bottom duration-300 flex flex-col max-h-[88dvh] overflow-hidden"
-            style={{
-              paddingBottom: "max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))",
-            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Log status for ${PRAYER_NAMES[selectedPrayerForLog]}`}
+            className="fixed inset-0 z-[100] flex flex-col justify-end"
           >
+            {/* Backdrop with soft blur */}
+            <div
+              onClick={() => setSelectedPrayerForLog(null)}
+              className="fixed inset-0 bg-stone-900/50 backdrop-blur-[2px] transition-opacity duration-300 animate-in fade-in"
+            />
+
+            {/* Bottom Sheet Drawer content - max-h-[88dvh], rounded-t-[28px], smooth slide-up, safe bottom padding */}
+            <div
+              className="relative w-full max-w-md mx-auto bg-[#FAF8F5] rounded-t-[28px] shadow-[0_-10px_40px_rgba(0,0,0,0.22)] border-t border-[#E5DFD5] px-5 pt-3 z-10 animate-in slide-in-from-bottom duration-300 flex flex-col max-h-[88dvh] overflow-hidden"
+              style={{
+                paddingBottom: "max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))",
+              }}
+            >
             {/* Grab handle indicator */}
             <div className="w-10 h-1.5 bg-[#D3CDC4] rounded-full mx-auto mb-2.5 shrink-0" />
 
@@ -1291,8 +1294,9 @@ export default function PrayerDashboard() {
                 )}
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
 
       {/* Slide-up Bottom Sheet for 12 Daily Sunnah Prayers (Sunan al-Rawatib) */}
       {selectedSunnahForLog && (
@@ -1300,7 +1304,7 @@ export default function PrayerDashboard() {
           role="dialog"
           aria-modal="true"
           aria-label={`Log ${selectedSunnahForLog.name} Sunnah prayers`}
-          className="fixed inset-0 z-[70] flex flex-col justify-end"
+          className="fixed inset-0 z-[100] flex flex-col justify-end"
         >
           {/* Backdrop with soft blur */}
           <div
@@ -1310,7 +1314,7 @@ export default function PrayerDashboard() {
 
           {/* Bottom Sheet Drawer content - Constrained to ~40% max height with safe area */}
           <div
-            className="relative w-full max-w-md mx-auto bg-[#FAF8F5] rounded-t-[28px] shadow-[0_-10px_40px_rgba(0,0,0,0.22)] border-t border-[#E5DFD5] p-4.5 pt-3 z-10 animate-in slide-in-from-bottom duration-300 flex flex-col max-h-[85dvh] overflow-hidden"
+            className="relative w-full max-w-md mx-auto bg-[#FAF8F5] rounded-t-[28px] shadow-[0_-10px_40px_rgba(0,0,0,0.22)] border-t border-[#E5DFD5] px-5 pt-3 z-10 animate-in slide-in-from-bottom duration-300 flex flex-col max-h-[85dvh] overflow-hidden"
             style={{
               paddingBottom: "max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))",
             }}
