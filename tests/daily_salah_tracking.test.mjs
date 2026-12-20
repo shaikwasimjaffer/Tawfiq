@@ -7,6 +7,8 @@ import {
   calculatePrayerStreak,
   getStoredCompletedDates,
   syncCompletedDate,
+  getNextPrayerInfo,
+  formatTime12,
   PRAYERS,
 } from "../src/lib/prayerUtils.js";
 import { CITY_PRESETS } from "../src/lib/locationService.js";
@@ -224,5 +226,33 @@ describe("Tawfiq Daily Salah Tracking, Date Isolation & Midnight Rollover Tests"
     assert.equal(makkahPreset.timezone, "Asia/Riyadh");
     const hydPreset = CITY_PRESETS.find((c) => c.city === "Hyderabad");
     assert.equal(hydPreset.timezone, "Asia/Kolkata");
+  });
+
+  test("Test 11: Streak calculation respects target timezone across midnight boundaries", () => {
+    // 2026-10-23 22:30:00 UTC -> In Makkah (Asia/Riyadh, UTC+3) it is 2026-10-24 01:30
+    const utcDate = new Date("2026-10-23T22:30:00Z");
+
+    // User completed 2026-10-22 and 2026-10-23 in Makkah; 2026-10-24 not logged yet
+    const dates = ["2026-10-22", "2026-10-23"];
+    const streak = calculatePrayerStreak(dates, utcDate, "Asia/Riyadh");
+    assert.equal(streak.isActiveToday, false);
+    assert.equal(streak.currentStreak, 2, "Yesterday (Oct 23) in Makkah preserves 2-day streak");
+
+    // Once user logs Oct 24 in Makkah, it should be active today with 3-day streak
+    const streakWithToday = calculatePrayerStreak([...dates, "2026-10-24"], utcDate, "Asia/Riyadh");
+    assert.equal(streakWithToday.isActiveToday, true);
+    assert.equal(streakWithToday.currentStreak, 3);
+  });
+
+  test("Test 12: getNextPrayerInfo formats times in location timezone & finds future nextDate", () => {
+    const makkahPreset = CITY_PRESETS.find((c) => c.city === "Makkah");
+    // 2026-10-23 22:30:00 UTC = 2026-10-24 01:30:00 in Makkah (between Isha and Fajr)
+    const utcDate = new Date("2026-10-23T22:30:00Z");
+    const info = getNextPrayerInfo(utcDate, makkahPreset, { methodId: "Makkah", madhabId: "shafi" });
+
+    assert.equal(info.nextPrayerKey, "fajr");
+    assert.ok(info.nextDate.getTime() > utcDate.getTime(), "Next prayer date must be in the future");
+    assert.ok(info.nextTime.endsWith("AM"), `Makkah Fajr should be AM, got ${info.nextTime}`);
+    assert.equal(formatTime12(new Date("2026-10-24T02:00:00Z"), "Asia/Riyadh"), "5:00 AM");
   });
 });

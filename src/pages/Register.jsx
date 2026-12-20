@@ -177,21 +177,36 @@ export default function Register() {
   if (showOtp) {
     return (
       <AuthLayout
+        variant="monochrome"
+        showTopNav={false}
+        showBrand={false}
         title="Verify your email"
         subtitle={`We sent a 6-digit confirmation code to ${email}`}
         footer={
-          <p className="text-[#5C5549] text-xs">
+          <p className="text-[#555555] text-[14px]">
             Entered the wrong email?{" "}
             <button
+              type="button"
               onClick={() => setShowOtp(false)}
-              className="text-[#134D37] font-bold hover:underline ml-1"
+              className="bg-[#FFFFFF] text-[#111111] font-semibold hover:underline underline-offset-4 ml-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
             >
               Go back
             </button>
           </p>
         }
       >
-        <div className="flex justify-center my-6">
+        {error && (
+          <div
+            role="alert"
+            aria-live="polite"
+            className="mb-5 p-3.5 rounded-[11px] bg-[#FFFFFF] border border-[#333333] text-[#111111] text-[13.5px] leading-relaxed flex items-start gap-2.5"
+          >
+            <div className="w-1.5 h-1.5 rounded-full bg-[#111111] mt-2 shrink-0" />
+            <p className="flex-1 font-medium">{error}</p>
+          </div>
+        )}
+
+        <div className="flex justify-center my-7">
           <InputOTP
             maxLength={6}
             value={otpCode}
@@ -200,12 +215,12 @@ export default function Register() {
               if (error) setError("");
             }}
           >
-            <InputOTPGroup className="gap-2 sm:gap-2.5">
+            <InputOTPGroup className="gap-1.5 min-[375px]:gap-2.5">
               {[0, 1, 2, 3, 4, 5].map((index) => (
                 <InputOTPSlot
                   key={index}
                   index={index}
-                  className="w-10 sm:w-12 h-12 sm:h-14 text-base sm:text-lg font-bold rounded-xl sm:rounded-2xl border border-[#DDD7CC] bg-[#FAF8F5] focus:bg-white focus:border-[#134D37] focus:ring-3 focus:ring-[#134D37]/15"
+                  className="w-10 min-[375px]:w-12 h-12 sm:h-14 text-base sm:text-lg font-semibold rounded-[11px] border border-[#DEDEDE] bg-[#FFFFFF] text-[#222222] shadow-none first:rounded-[11px] last:rounded-[11px] focus:border-[#333333]"
                 />
               ))}
             </InputOTPGroup>
@@ -213,29 +228,30 @@ export default function Register() {
         </div>
 
         <button
+          type="button"
           onClick={handleVerifyOtp}
           disabled={loading || otpCode.length < 6}
-          className="w-full h-11 sm:h-12 bg-[#134D37] hover:bg-[#0E3B2A] text-white rounded-xl sm:rounded-2xl text-[14px] sm:text-[14.5px] font-bold flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(19,77,55,0.22)] transition-all disabled:opacity-50 active:scale-[0.99]"
+          className="w-full h-[55px] sm:h-[56px] bg-[#FFFFFF] hover:bg-[#F7F7F7] active:bg-[#F0F0F0] text-[#111111] border border-[#BDBDBD] rounded-[11px] text-[16px] font-semibold flex items-center justify-center gap-2 transition-colors disabled:bg-[#FAFAFA] disabled:text-[#777777] disabled:border-[#E0E0E0] disabled:cursor-not-allowed active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
         >
           {loading ? (
             <>
-              <Loader2 className="w-4 h-4 animate-spin text-white" />
+              <Loader2 className="w-4 h-4 animate-spin text-[#111111]" />
               <span>Verifying code...</span>
             </>
           ) : (
             <>
               <span>Complete registration</span>
-              <CheckCircle2 className="w-4 h-4" />
+              <CheckCircle2 className="w-4 h-4 text-[#111111]" />
             </>
           )}
         </button>
 
-        <div className="mt-4 text-center">
+        <div className="mt-5 text-center">
           <button
             type="button"
             onClick={handleResendOtp}
             disabled={resending}
-            className="text-xs text-[#5C5549] hover:text-[#134D37] font-semibold transition-colors"
+            className="bg-[#FFFFFF] text-[13.5px] text-[#555555] hover:text-[#111111] font-medium transition-colors py-1 px-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2 disabled:opacity-50"
           >
             {resending ? "Sending new code..." : "Didn't receive it? Resend code"}
           </button>
@@ -247,41 +263,45 @@ export default function Register() {
   // ── Standard Account Creation Form ──────────────────────────────────────
   return (
     <AuthLayout
+      variant="monochrome"
+      showTopNav={false}
+      showBrand={false}
       title="Create your account"
       subtitle="Join Tawfiq to track Salah, manage Qaza, and discover authentic guidance."
       footer={
-        <p className="text-[#5C5549] text-xs">
+        <p className="text-[#777777] text-[14px]">
           Already have an account?{" "}
           <Link
             to="/login"
-            className="text-[#134D37] font-bold hover:underline underline-offset-4 transition-colors ml-1 focus:outline-none focus:ring-2 focus:ring-[#134D37]/20 rounded"
+            className="text-[#111111] font-semibold hover:underline underline-offset-4 transition-colors ml-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
           >
             Sign in
           </Link>
         </p>
       }
     >
-      {/* Google Action with consistent label */}
+      {/* Google Sign-In Button */}
       <button
         type="button"
         onClick={handleGoogle}
         disabled={googleLoading || loading}
-        className="w-full h-11 sm:h-12 px-4 rounded-xl sm:rounded-2xl border border-[#D5CDC0] bg-white hover:bg-[#FAF8F5] text-[#2A261F] text-[13.5px] sm:text-[14px] font-semibold flex items-center justify-center gap-3 transition-all shadow-[0_1px_4px_rgba(0,0,0,0.04)] hover:shadow-[0_2px_8px_rgba(0,0,0,0.06)] active:scale-[0.99] outline-none focus-visible:ring-2 focus-visible:ring-[#134D37]/30 group disabled:opacity-60"
+        className="w-full h-[54px] sm:h-[56px] px-4 rounded-[11px] border border-[#DEDEDE] bg-[#FFFFFF] hover:bg-[#F7F7F7] active:bg-[#F0F0F0] text-[#111111] text-[15px] font-medium flex items-center justify-center gap-3 transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2 disabled:bg-[#FAFAFA] disabled:text-[#777777] disabled:border-[#E0E0E0] disabled:cursor-not-allowed"
       >
         {googleLoading ? (
-          <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin text-[#134D37]" />
+          <Loader2 className="w-5 h-5 animate-spin text-[#111111]" />
         ) : (
-          <GoogleIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 group-hover:scale-105 transition-transform" />
+          <GoogleIcon className="w-5 h-5 shrink-0" />
         )}
         <span>Continue with Google</span>
       </button>
 
       {/* Divider */}
-      <div className="relative my-4 sm:my-5 flex items-center justify-center">
-        <div className="w-full border-t border-[#EAE4D9]" />
-        <span className="absolute px-3 bg-white text-[11px] uppercase tracking-widest text-[#787062] font-semibold">
+      <div className="my-7 flex items-center gap-3">
+        <div className="flex-1 border-t border-[#EEEEEE]" />
+        <span className="text-[12px] uppercase tracking-[0.07em] text-[#777777] font-medium whitespace-nowrap">
           or register with email
         </span>
+        <div className="flex-1 border-t border-[#EEEEEE]" />
       </div>
 
       {/* Error Banner */}
@@ -289,26 +309,26 @@ export default function Register() {
         <div
           role="alert"
           aria-live="polite"
-          className="mb-4 p-3 rounded-xl bg-[#FDF2F2] border border-[#F8B4B4] text-[#9B1C1C] text-xs leading-relaxed flex items-start gap-2.5 shadow-2xs"
+          className="mb-5 p-3.5 rounded-[11px] bg-[#FFFFFF] border border-[#333333] text-[#111111] text-[13.5px] leading-relaxed flex items-start gap-2.5"
         >
-          <div className="w-1.5 h-1.5 rounded-full bg-[#9B1C1C] mt-1.5 shrink-0" />
+          <div className="w-1.5 h-1.5 rounded-full bg-[#111111] mt-2 shrink-0" />
           <p className="flex-1 font-medium">{error}</p>
         </div>
       )}
 
       {/* Registration Form */}
-      <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-3.5" noValidate>
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
         {/* Full Name (Optional) */}
-        <div className="space-y-1 text-left">
+        <div className="space-y-2 text-left">
           <label
             htmlFor="register-name"
-            className="block text-xs font-bold text-[#3B362C] uppercase tracking-wider text-[10.5px]"
+            className="block text-[14px] sm:text-[14.5px] font-medium text-[#222222] leading-snug"
           >
-            Full name <span className="text-[#787062] font-normal lowercase">(optional)</span>
+            Full name <span className="text-[#777777] font-normal">(optional)</span>
           </label>
           <div className="relative">
             <User
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#787062] pointer-events-none"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-[#666666] pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -318,22 +338,22 @@ export default function Register() {
               placeholder="e.g. Wasim Jaffer"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full h-10.5 sm:h-11.5 pl-10 pr-4 bg-[#FAF8F5] border border-[#DDD7CC] rounded-xl sm:rounded-2xl text-[13.5px] sm:text-[14px] text-[#2A261F] placeholder:text-[#A8A093] focus:outline-none focus:bg-white focus:border-[#134D37] focus:ring-3 focus:ring-[#134D37]/15 transition-all font-medium"
+              className="box-border w-full h-[54px] sm:h-[56px] pl-11 pr-4 bg-[#FFFFFF] border border-[#DEDEDE] rounded-[11px] text-[15px] text-[#222222] placeholder:text-[#898989] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#333333] focus-visible:ring-2 focus-visible:ring-[#111111]/20 transition-colors font-normal"
             />
           </div>
         </div>
 
         {/* Email */}
-        <div className="space-y-1 text-left">
+        <div className="space-y-2 text-left">
           <label
             htmlFor="register-email"
-            className="block text-xs font-bold text-[#3B362C] uppercase tracking-wider text-[10.5px]"
+            className="block text-[14px] sm:text-[14.5px] font-medium text-[#222222] leading-snug"
           >
             Email address
           </label>
           <div className="relative">
             <Mail
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#787062] pointer-events-none"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-[#666666] pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -347,22 +367,22 @@ export default function Register() {
                 setEmail(e.target.value);
                 if (error) setError("");
               }}
-              className="w-full h-10.5 sm:h-11.5 pl-10 pr-4 bg-[#FAF8F5] border border-[#DDD7CC] rounded-xl sm:rounded-2xl text-[13.5px] sm:text-[14px] text-[#2A261F] placeholder:text-[#A8A093] focus:outline-none focus:bg-white focus:border-[#134D37] focus:ring-3 focus:ring-[#134D37]/15 transition-all font-medium"
+              className="box-border w-full h-[54px] sm:h-[56px] pl-11 pr-4 bg-[#FFFFFF] border border-[#DEDEDE] rounded-[11px] text-[15px] text-[#222222] placeholder:text-[#898989] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#333333] focus-visible:ring-2 focus-visible:ring-[#111111]/20 transition-colors font-normal"
             />
           </div>
         </div>
 
         {/* Password */}
-        <div className="space-y-1 text-left">
+        <div className="space-y-2 text-left">
           <label
             htmlFor="register-password"
-            className="block text-xs font-bold text-[#3B362C] uppercase tracking-wider text-[10.5px]"
+            className="block text-[14px] sm:text-[14.5px] font-medium text-[#222222] leading-snug"
           >
             Password
           </label>
           <div className="relative">
             <Lock
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#787062] pointer-events-none"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-[#666666] pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -376,34 +396,34 @@ export default function Register() {
                 setPassword(e.target.value);
                 if (error) setError("");
               }}
-              className="w-full h-10.5 sm:h-11.5 pl-10 pr-11 bg-[#FAF8F5] border border-[#DDD7CC] rounded-xl sm:rounded-2xl text-[13.5px] sm:text-[14px] text-[#2A261F] placeholder:text-[#A8A093] focus:outline-none focus:bg-white focus:border-[#134D37] focus:ring-3 focus:ring-[#134D37]/15 transition-all font-medium"
+              className="box-border w-full h-[54px] sm:h-[56px] pl-11 pr-12 bg-[#FFFFFF] border border-[#DEDEDE] rounded-[11px] text-[15px] text-[#222222] placeholder:text-[#898989] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#333333] focus-visible:ring-2 focus-visible:ring-[#111111]/20 transition-colors font-normal"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-[#787062] hover:text-[#2A261F] hover:bg-[#EAE4D9]/50 transition-colors rounded-xl focus:outline-none focus:ring-1 focus:ring-[#134D37]/30"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center bg-[#FFFFFF] text-[#666666] hover:text-[#111111] hover:bg-[#F7F7F7] transition-colors rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]/30"
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
               {showPassword ? (
-                <EyeOff className="w-4 h-4" />
+                <EyeOff className="w-[18px] h-[18px]" />
               ) : (
-                <Eye className="w-4 h-4" />
+                <Eye className="w-[18px] h-[18px]" />
               )}
             </button>
           </div>
         </div>
 
         {/* Confirm Password */}
-        <div className="space-y-1 text-left">
+        <div className="space-y-2 text-left">
           <label
             htmlFor="register-confirm-password"
-            className="block text-xs font-bold text-[#3B362C] uppercase tracking-wider text-[10.5px]"
+            className="block text-[14px] sm:text-[14.5px] font-medium text-[#222222] leading-snug"
           >
             Confirm password
           </label>
           <div className="relative">
             <Lock
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#787062] pointer-events-none"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-[#666666] pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -417,18 +437,18 @@ export default function Register() {
                 setConfirmPassword(e.target.value);
                 if (error) setError("");
               }}
-              className="w-full h-10.5 sm:h-11.5 pl-10 pr-11 bg-[#FAF8F5] border border-[#DDD7CC] rounded-xl sm:rounded-2xl text-[13.5px] sm:text-[14px] text-[#2A261F] placeholder:text-[#A8A093] focus:outline-none focus:bg-white focus:border-[#134D37] focus:ring-3 focus:ring-[#134D37]/15 transition-all font-medium"
+              className="box-border w-full h-[54px] sm:h-[56px] pl-11 pr-12 bg-[#FFFFFF] border border-[#DEDEDE] rounded-[11px] text-[15px] text-[#222222] placeholder:text-[#898989] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#333333] focus-visible:ring-2 focus-visible:ring-[#111111]/20 transition-colors font-normal"
             />
             <button
               type="button"
               onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-[#787062] hover:text-[#2A261F] hover:bg-[#EAE4D9]/50 transition-colors rounded-xl focus:outline-none focus:ring-1 focus:ring-[#134D37]/30"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center bg-[#FFFFFF] text-[#666666] hover:text-[#111111] hover:bg-[#F7F7F7] transition-colors rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]/30"
               aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
             >
               {showConfirmPassword ? (
-                <EyeOff className="w-4 h-4" />
+                <EyeOff className="w-[18px] h-[18px]" />
               ) : (
-                <Eye className="w-4 h-4" />
+                <Eye className="w-[18px] h-[18px]" />
               )}
             </button>
           </div>
@@ -436,34 +456,34 @@ export default function Register() {
 
         {/* Password Requirements Guide */}
         {password.length > 0 && (
-          <div className="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4D9] space-y-1 text-[11px] text-[#5C5549]">
+          <div className="p-3 rounded-[11px] bg-[#FFFFFF] border border-[#EEEEEE] space-y-1.5 text-[12.5px] text-[#555555]">
             <div className="flex items-center gap-2">
               <span
-                className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] ${
+                className={`w-4 h-4 rounded-full border flex items-center justify-center ${
                   hasMinLength
-                    ? "bg-[#134D37] text-white"
-                    : "bg-[#DDD7CC] text-stone-600"
+                    ? "border-[#111111] bg-[#FFFFFF] text-[#111111]"
+                    : "border-[#DEDEDE] bg-[#FFFFFF] text-[#898989]"
                 }`}
               >
-                <Check className="w-2.5 h-2.5" />
+                <Check className="w-2.5 h-2.5" strokeWidth={2.5} />
               </span>
-              <span className={hasMinLength ? "text-[#134D37] font-semibold" : ""}>
+              <span className={hasMinLength ? "text-[#111111] font-medium" : "text-[#777777]"}>
                 At least 8 characters
               </span>
             </div>
             {confirmPassword.length > 0 && (
               <div className="flex items-center gap-2">
                 <span
-                  className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] ${
+                  className={`w-4 h-4 rounded-full border flex items-center justify-center ${
                     passwordsMatch
-                      ? "bg-[#134D37] text-white"
-                      : "bg-[#DDD7CC] text-stone-600"
+                      ? "border-[#111111] bg-[#FFFFFF] text-[#111111]"
+                      : "border-[#DEDEDE] bg-[#FFFFFF] text-[#898989]"
                   }`}
                 >
-                  <Check className="w-2.5 h-2.5" />
+                  <Check className="w-2.5 h-2.5" strokeWidth={2.5} />
                 </span>
                 <span
-                  className={passwordsMatch ? "text-[#134D37] font-semibold" : ""}
+                  className={passwordsMatch ? "text-[#111111] font-medium" : "text-[#777777]"}
                 >
                   Passwords match
                 </span>
@@ -473,23 +493,25 @@ export default function Register() {
         )}
 
         {/* Submit Button */}
-        <button
-          type="submit"
-          disabled={loading || googleLoading}
-          className="w-full h-11 sm:h-12 mt-1 sm:mt-2 bg-[#134D37] hover:bg-[#0E3B2A] active:bg-[#0A2D20] text-white rounded-xl sm:rounded-2xl text-[14px] sm:text-[14.5px] font-bold flex items-center justify-center gap-2.5 shadow-[0_4px_16px_rgba(19,77,55,0.22)] hover:shadow-[0_6px_20px_rgba(19,77,55,0.28)] transition-all disabled:opacity-50 disabled:pointer-events-none active:scale-[0.99] outline-none focus-visible:ring-4 focus-visible:ring-[#134D37]/30"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin text-white" />
-              <span>Creating your account...</span>
-            </>
-          ) : (
-            <>
-              <span>Create account</span>
-              <ArrowRight className="w-4 h-4 text-white/80" />
-            </>
-          )}
-        </button>
+        <div className="pt-1">
+          <button
+            type="submit"
+            disabled={loading || googleLoading}
+            className="w-full h-[55px] sm:h-[56px] bg-[#FFFFFF] hover:bg-[#F7F7F7] active:bg-[#F0F0F0] text-[#111111] border border-[#BDBDBD] rounded-[11px] text-[16px] font-semibold flex items-center justify-center gap-2.5 transition-colors disabled:bg-[#FAFAFA] disabled:text-[#777777] disabled:border-[#E0E0E0] disabled:cursor-not-allowed active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin text-[#111111]" />
+                <span>Creating your account...</span>
+              </>
+            ) : (
+              <>
+                <span>Create account</span>
+                <ArrowRight className="w-[18px] h-[18px] text-[#111111]" />
+              </>
+            )}
+          </button>
+        </div>
       </form>
     </AuthLayout>
   );

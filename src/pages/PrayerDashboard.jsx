@@ -5,25 +5,22 @@ import {
   CheckCircle2,
   Calendar,
   Compass,
-  ArrowRight,
-  Flame,
   Users,
   XCircle,
   Clock,
   ChevronRight,
-  Sparkles,
   X,
   PlusCircle,
-  Plus,
-  RotateCcw,
   Check,
+  MapPin,
+  Building2,
 } from "lucide-react";
-import BottomNav from "@/components/BottomNav";
 import TawfiqHeader from "@/components/TawfiqHeader";
 import DailyVerseCarousel from "@/components/DailyVerseCarousel";
+import DailyDhikrCounter from "@/components/dhikr/DailyDhikrCounter";
 import AdhkarRecommendationSection from "@/components/dhikr/AdhkarRecommendationSection";
-import { DAILY_DHIKR_ITEMS } from "@/data/dhikrData";
 import AzanSettingsModal from "@/components/prayer/AzanSettingsModal";
+import NearestMosqueSheet from "@/components/prayer/NearestMosqueSheet";
 import FloatingAzanPlayer from "@/components/prayer/FloatingAzanPlayer";
 import {
   PRAYERS,
@@ -40,7 +37,16 @@ import {
   calculateCompletedSunnahRakahs,
 } from "@/lib/prayerUtils";
 import { azanScheduler } from "@/lib/azanScheduler";
-import { getSavedLocation, getCalculationPreferences } from "@/lib/locationService";
+import {
+  getSavedLocation,
+  getCalculationPreferences,
+  detectLocationAutomatically,
+  LOCATION_UPDATED_EVENT,
+} from "@/lib/locationService";
+import {
+  getSelectedMosque,
+  MOSQUE_UPDATED_EVENT,
+} from "@/lib/mosqueService";
 import { useQaza } from "@/lib/useQaza";
 import { usePrayerStreak } from "@/lib/usePrayerStreak";
 import { toast } from "sonner";
@@ -92,58 +98,79 @@ const LOG_OPTIONS = [
     title: "Prayed with Jama'ah",
     description: "In congregation at the Masjid or at home",
     icon: Users,
-    badgeBg: "bg-[#DFEDE4]",
-    badgeText: "text-[#163B2C]",
-    border: "border-[#B5D3C0]",
+    badgeBg: "bg-white border border-stone-200",
+    badgeText: "text-black",
+    border: "border-stone-300",
   },
   {
     key: "on_time",
     title: "Prayed without Jama'ah",
     description: "Performed individually within appointed time",
     icon: CheckCircle2,
-    badgeBg: "bg-[#E3EEE6]",
-    badgeText: "text-[#1B4332]",
-    border: "border-[#BFD9C7]",
+    badgeBg: "bg-white border border-stone-200",
+    badgeText: "text-black",
+    border: "border-stone-300",
   },
   {
     key: "late",
     title: "Prayed late",
     description: "Completed after the appointed time has passed",
     icon: Clock,
-    badgeBg: "bg-[#F5EEDF]",
-    badgeText: "text-[#745517]",
-    border: "border-[#E3D6BC]",
+    badgeBg: "bg-white border border-stone-200",
+    badgeText: "text-black",
+    border: "border-stone-300",
   },
   {
     key: "missed",
     title: "Missed",
     description: "Unable to pray • Automatically adds +1 to your Qaza debt",
     icon: XCircle,
-    badgeBg: "bg-[#FDE8E8]",
-    badgeText: "text-[#9B1C1C]",
-    border: "border-[#F8B4B4]",
+    badgeBg: "bg-white border border-stone-200",
+    badgeText: "text-black",
+    border: "border-stone-300",
     isMissed: true,
   },
 ];
-
-/**
- * Authentic Daily Dhikr collection:
- * Extends the Sunnah adhkar to include SubhanAllah (33), Alhamdulillah (33), Allahu Akbar (33),
- * and La ilaha illallah (100) with authentic hadith references.
- */
-const DHIKR_ITEMS = DAILY_DHIKR_ITEMS;
 
 export default function PrayerDashboard() {
   const navigate = useNavigate();
   const [now, setNow] = useState(new Date());
   const { qaza, total, history, recordDebtAdjustment } = useQaza();
 
-  // Location, Calculation preferences, and Azan Settings modal state
-  const [location, setLocation] = useState(getSavedLocation());
-  const [calcPrefs, setCalcPrefs] = useState(getCalculationPreferences());
+  // Location, Mosque, Calculation preferences, and Azan Settings modal state
+  const [location, setLocation] = useState(getSavedLocation);
+  const [calcPrefs, setCalcPrefs] = useState(getCalculationPreferences);
+  const [selectedMosque, setSelectedMosque] = useState(getSelectedMosque);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isMosqueSheetOpen, setIsMosqueSheetOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState("location");
   const [schedSettings, setSchedSettings] = useState(azanScheduler.getSettings());
+
+  // Auto-detect local zone on mount (non-blocking) & subscribe to location/mosque updates
+  useEffect(() => {
+    let active = true;
+    detectLocationAutomatically({ tryGpsIfGranted: true })
+      .then((detected) => {
+        if (!active || !detected) return;
+        setLocation(getSavedLocation());
+        setCalcPrefs(getCalculationPreferences());
+      })
+      .catch(() => {});
+
+    const handleSync = () => {
+      setLocation(getSavedLocation());
+      setCalcPrefs(getCalculationPreferences());
+      setSelectedMosque(getSelectedMosque());
+    };
+
+    window.addEventListener(LOCATION_UPDATED_EVENT, handleSync);
+    window.addEventListener(MOSQUE_UPDATED_EVENT, handleSync);
+    return () => {
+      active = false;
+      window.removeEventListener(LOCATION_UPDATED_EVENT, handleSync);
+      window.removeEventListener(MOSQUE_UPDATED_EVENT, handleSync);
+    };
+  }, []);
 
   // Subscribe to Azan scheduler settings changes
   useEffect(() => {
@@ -209,7 +236,10 @@ export default function PrayerDashboard() {
     () => getLocalDateString(now, location?.timezone),
     [now, location?.timezone]
   );
-  const { currentStreak, longestStreak, recordDayStatuses, userScope } = usePrayerStreak(now);
+  const { recordDayStatuses, userScope } = usePrayerStreak(
+    now,
+    location?.timezone
+  );
 
   // Today's 12 Daily Sunnah Prayers (Sunan al-Rawatib) state stored in localStorage:
   // Key format: tawfiq_sunnah_rawatib_${userScope}${todayDateStr}
@@ -241,34 +271,32 @@ export default function PrayerDashboard() {
    */
   const handleToggleSunnahSet = (prayerKey, setId) => {
     if (!prayerKey || !setId) return;
-    setSunnahStatuses((prev) => {
-      const prevPrayerObj = prev[prayerKey] || {};
-      const isCurrentlyCompleted = !!prevPrayerObj[setId];
-      const updated = {
-        ...prev,
-        [prayerKey]: {
-          ...prevPrayerObj,
-          [setId]: !isCurrentlyCompleted,
-        },
-      };
+    const prevPrayerObj = sunnahStatuses[prayerKey] || {};
+    const isCurrentlyCompleted = !!prevPrayerObj[setId];
+    const updated = {
+      ...sunnahStatuses,
+      [prayerKey]: {
+        ...prevPrayerObj,
+        [setId]: !isCurrentlyCompleted,
+      },
+    };
 
-      try {
-        localStorage.setItem(sunnahTodayKey, JSON.stringify(updated));
-      } catch {}
+    setSunnahStatuses(updated);
+    try {
+      localStorage.setItem(sunnahTodayKey, JSON.stringify(updated));
+    } catch {}
 
-      const prayerConfig = SUNNAH_RAWATIB.find((p) => p.prayerKey === prayerKey);
-      const setConfig = prayerConfig?.sets.find((s) => s.id === setId);
+    const prayerConfig = SUNNAH_RAWATIB.find((p) => p.prayerKey === prayerKey);
+    const setConfig = prayerConfig?.sets.find((s) => s.id === setId);
 
-      if (!isCurrentlyCompleted) {
-        toast.success(`Marked ${prayerConfig?.name || prayerKey} ${setConfig?.label || ""} (${setConfig?.rakahs || 2} Rak'ahs) as completed.`, {
-          description: "May Allah build for you a home in Jannah.",
-        });
-      } else {
-        toast.info(`Unmarked ${prayerConfig?.name || prayerKey} ${setConfig?.label || ""}.`);
-      }
-
-      return updated;
-    });
+    if (!isCurrentlyCompleted) {
+      toast.success(
+        `Marked ${prayerConfig?.name || prayerKey} ${setConfig?.label || ""} (${setConfig?.rakahs || 2} Rak'ahs) as completed.`,
+        { description: "May Allah build for you a home in Jannah." }
+      );
+    } else {
+      toast.info(`Unmarked ${prayerConfig?.name || prayerKey} ${setConfig?.label || ""}.`);
+    }
   };
 
   const completedSunnahRakahs = useMemo(
@@ -315,43 +343,46 @@ export default function PrayerDashboard() {
 
   // Today's prayer statuses stored in localStorage (defaults to unrecorded / unprayed for a clean day)
   const todayKey = `tawfiq_prayers_${userScope}${todayDateStr}`;
+  const todayKeyRef = useRef(todayKey);
+  todayKeyRef.current = todayKey;
+
   const [prayerStatuses, setPrayerStatuses] = useState(() => {
     try {
       const stored = localStorage.getItem(todayKey);
       if (stored) return JSON.parse(stored);
-      // Safe fallback for legacy key using UTC date format
-      const legacyKey = `tawfiq_prayers_${now.toISOString().split("T")[0]}`;
-      if (legacyKey !== todayKey) {
-        const legacyStored = localStorage.getItem(legacyKey);
-        if (legacyStored) return JSON.parse(legacyStored);
+      // Safe fallback for legacy key using UTC date format (guest mode only)
+      if (!userScope) {
+        const legacyKey = `tawfiq_prayers_${now.toISOString().split("T")[0]}`;
+        if (legacyKey !== todayKey) {
+          const legacyStored = localStorage.getItem(legacyKey);
+          if (legacyStored) return JSON.parse(legacyStored);
+        }
       }
     } catch {}
     return {};
   });
 
-  // Re-sync daily prayers whenever calendar date or user changes (automatic midnight rollover / app resume)
+  // Re-sync daily prayers & streak index whenever calendar date or user changes (automatic midnight rollover / app resume)
   useEffect(() => {
+    let loaded = {};
     try {
       const stored = localStorage.getItem(todayKey);
       if (stored) {
-        setPrayerStatuses(JSON.parse(stored));
-      } else {
-        // Safe check for legacy key
+        loaded = JSON.parse(stored);
+      } else if (!userScope) {
+        // Safe check for legacy key (guest mode only)
         const legacyKey = `tawfiq_prayers_${now.toISOString().split("T")[0]}`;
         const legacyStored = legacyKey !== todayKey ? localStorage.getItem(legacyKey) : null;
-        setPrayerStatuses(legacyStored ? JSON.parse(legacyStored) : {});
+        if (legacyStored) loaded = JSON.parse(legacyStored);
       }
     } catch {
-      setPrayerStatuses({});
+      loaded = {};
     }
-  }, [todayKey]);
-
-  // Ensure streak index is synchronized with today's status on mount or date/user change
-  useEffect(() => {
-    if (hasQualifyingPrayer(prayerStatuses)) {
-      recordDayStatuses(todayDateStr, prayerStatuses);
+    setPrayerStatuses(loaded);
+    if (hasQualifyingPrayer(loaded)) {
+      recordDayStatuses(todayDateStr, loaded);
     }
-  }, [todayDateStr, userScope, prayerStatuses, recordDayStatuses]);
+  }, [todayKey, todayDateStr, userScope, recordDayStatuses]);
 
   // Selected prayer for bottom drawer sheet and staged status selection
   const [selectedPrayerForLog, setSelectedPrayerForLog] = useState(null);
@@ -395,18 +426,20 @@ export default function PrayerDashboard() {
   ) => {
     if (!prayerKey || !newStatus) return;
 
-    const activeKey = targetKeyOverride || todayKey;
+    const activeKey = targetKeyOverride || todayKeyRef.current;
     const activeDateStr = targetDateOverride || todayDateStr;
 
-    let baseStatuses = prayerStatuses;
-    if (targetKeyOverride && targetKeyOverride !== todayKey) {
-      try {
-        const stored = localStorage.getItem(activeKey);
-        baseStatuses = stored ? JSON.parse(stored) : {};
-      } catch (err) {
-        console.warn("Failed to read target day statuses:", err);
-        baseStatuses = {};
+    let baseStatuses = {};
+    try {
+      const stored = localStorage.getItem(activeKey);
+      if (stored) {
+        baseStatuses = JSON.parse(stored);
+      } else if (activeKey === todayKeyRef.current) {
+        baseStatuses = prayerStatuses;
       }
+    } catch (err) {
+      console.warn("Failed to read target day statuses:", err);
+      baseStatuses = activeKey === todayKeyRef.current ? prayerStatuses : {};
     }
 
     const current = baseStatuses[prayerKey] || "unprayed";
@@ -416,7 +449,7 @@ export default function PrayerDashboard() {
     }
 
     const updated = { ...baseStatuses, [prayerKey]: newStatus };
-    if (activeKey === todayKey) {
+    if (activeKey === todayKeyRef.current) {
       setPrayerStatuses(updated);
     }
 
@@ -479,302 +512,54 @@ export default function PrayerDashboard() {
     }).length;
   }, [prayerStatuses]);
 
-  // Daily Dhikr state stored in localStorage for today (respects local prayer calendar date)
-  const dhikrStorageKey = `tawfiq_daily_dhikr_${todayDateStr}`;
-  const [dhikrState, setDhikrState] = useState(() => {
-    try {
-      const stored = localStorage.getItem(dhikrStorageKey);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        return {
-          count: typeof parsed.count === "number" && parsed.count >= 0 ? parsed.count : 0,
-          index:
-            typeof parsed.index === "number" &&
-            parsed.index >= 0 &&
-            parsed.index < DHIKR_ITEMS.length
-              ? parsed.index
-              : 0,
-        };
-      }
-    } catch {
-      return { count: 0, index: 0 };
-    }
-    return { count: 0, index: 0 };
-  });
-
-  // Re-sync dhikr state on day boundary
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(dhikrStorageKey);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        setDhikrState({
-          count: typeof parsed.count === "number" && parsed.count >= 0 ? parsed.count : 0,
-          index:
-            typeof parsed.index === "number" &&
-            parsed.index >= 0 &&
-            parsed.index < DHIKR_ITEMS.length
-              ? parsed.index
-              : 0,
-        });
-      } else {
-        setDhikrState({ count: 0, index: 0 });
-      }
-    } catch {
-      setDhikrState({ count: 0, index: 0 });
-    }
-  }, [dhikrStorageKey]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(dhikrStorageKey, JSON.stringify(dhikrState));
-    } catch {}
-  }, [dhikrState, dhikrStorageKey]);
-
-  const [isResetConfirming, setIsResetConfirming] = useState(false);
-  const resetTimerRef = useRef(null);
-
-  const currentDhikr = DHIKR_ITEMS[dhikrState.index] || DHIKR_ITEMS[0];
-  const isDhikrCompleted = dhikrState.count >= currentDhikr.target;
-
-  // Clean up confirmation timer on unmount
-  useEffect(() => {
-    return () => {
-      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-    };
-  }, []);
-
-  const handleCountDhikr = (e) => {
-    if (e) {
-      e.stopPropagation();
-    }
-    if (isResetConfirming) {
-      setIsResetConfirming(false);
-      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-    }
-
-    // Gentle tactile feedback if supported on mobile devices
-    if (typeof navigator !== "undefined" && navigator.vibrate) {
-      try {
-        navigator.vibrate(15);
-      } catch {}
-    }
-
-    if (isDhikrCompleted) {
-      // Seamlessly advance to the next authentic dhikr in the Sunnah sequence with reset count
-      setDhikrState((prev) => ({
-        index: (prev.index + 1) % DHIKR_ITEMS.length,
-        count: 0,
-      }));
-    } else {
-      setDhikrState((prev) => ({
-        ...prev,
-        count: prev.count + 1,
-      }));
-    }
-  };
-
-  const handleResetClick = (e) => {
-    if (e) {
-      e.stopPropagation();
-    }
-    if (dhikrState.count === 0) return;
-
-    if (isResetConfirming) {
-      // Deliberate confirmation tap: resets count safely to 0
-      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-      setIsResetConfirming(false);
-      setDhikrState((prev) => ({
-        ...prev,
-        count: 0,
-      }));
-    } else {
-      // First tap prompts confirmation for 3.5 seconds
-      setIsResetConfirming(true);
-      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-      resetTimerRef.current = setTimeout(() => {
-        setIsResetConfirming(false);
-      }, 3500);
-    }
-  };
-
   return (
-    <div className="w-full bg-[#F7F5EF] text-stone-900 pb-28 font-sans select-none">
-      <main className="max-w-md mx-auto px-4 pt-2 space-y-3.5">
-        {/* Tawfiq Header (Avatar, Greeting, Location Subtitle & Settings Icon) */}
-        <TawfiqHeader
-          location={location}
-          onOpenSettings={(tab = "location") => {
-            setSettingsInitialTab(tab);
-            setIsSettingsOpen(true);
-          }}
+    <div className="w-full min-h-screen bg-white text-stone-900 pb-28 font-sans select-none">
+      {/* Full-Bleed Edge-to-Edge Kaaba Hero Section (No borders or rounded edges) */}
+      <section
+        className="relative w-full overflow-hidden text-[#0F2F21] isolate flex flex-col justify-between min-h-[268px] sm:min-h-[300px]"
+        style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+        aria-label={`Next prayer: ${prayerInfo.nextPrayer} at ${prayerInfo.nextTime}`}
+      >
+        {/* Full-Bleed Crisp Kaaba Photograph */}
+        <img
+          src="/kaaba-hero.jpg"
+          alt="Masjid al-Haram and the Holy Kaaba"
+          className="absolute inset-0 w-full h-full object-cover object-[center_58%] sm:object-[center_55%] pointer-events-none select-none z-0 brightness-[1.06] contrast-[1.05] saturate-[1.08]"
+          loading="eager"
         />
 
-        {/* Next Namaz Hero Card: Immersive Mecca Dawn Photography */}
-        <section className="relative overflow-hidden rounded-[26px] text-white shadow-[0_8px_20px_-6px_rgba(15,35,26,0.14),0_2px_6px_-1px_rgba(0,0,0,0.04)] border border-[#3A5D4D]/25 isolate flex flex-col justify-between min-h-[220px]">
-          {/* Dawn Kaaba Photograph Background - Positioned to showcase Kaaba, minarets, and dawn light */}
-          <img
-            src="/kaaba-dawn.jpg"
-            alt="Masjid al-Haram and Kaaba at dawn"
-            className="absolute inset-0 w-full h-full object-cover object-[center_55%] sm:object-center pointer-events-none select-none z-0"
-            loading="eager"
-          />
-
-          {/* Directional Upper-Left Forest-Green Gradient: Calibrated to provide crisp text contrast behind white typography without dimming the Kaaba or sky */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 pointer-events-none z-[1]"
-            style={{
-              background: `linear-gradient(
-                110deg,
-                rgba(3, 22, 15, 0.62) 0%,
-                rgba(3, 22, 15, 0.44) 28%,
-                rgba(3, 22, 15, 0.22) 52%,
-                rgba(3, 22, 15, 0.06) 72%,
-                transparent 100%
-              )`
-            }}
-          />
-
-          {/* Top subtle vertical vignette for consistent top edge contrast */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 pointer-events-none z-[2]"
-            style={{
-              background: "linear-gradient(to bottom, rgba(3, 20, 14, 0.35) 0%, rgba(3, 20, 14, 0.10) 30%, transparent 50%)"
-            }}
-          />
-
-          {/* Continuous Image-Integrated Bottom Fade: Smooth photographic gradient allowing the photo to show through while establishing comfortable contrast for the prayer indicators */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 pointer-events-none z-[3]"
-            style={{
-              background: `linear-gradient(
-                to bottom,
-                transparent 0%,
-                rgba(5, 24, 17, 0.02) 30%,
-                rgba(5, 24, 17, 0.12) 48%,
-                rgba(5, 24, 17, 0.35) 64%,
-                rgba(5, 24, 17, 0.65) 82%,
-                rgba(4, 18, 13, 0.88) 100%
-              )`
-            }}
-          />
-
-          {/* Top-Right Day Streak Habit Tab: Attached flush to top-0 right-0 with integrated rounded corner tab */}
-          <div
-            className="absolute top-0 right-0 z-20 flex items-center gap-1.5 pl-3 pr-4 pt-2 pb-2 rounded-bl-[18px] bg-black/50 hover:bg-black/65 border-b border-l border-white/20 text-white shadow-sm shrink-0 select-none backdrop-blur-xs transition-colors"
-            title={`Current prayer streak: ${currentStreak} day${currentStreak === 1 ? "" : "s"}${
-              longestStreak > currentStreak ? ` (Best: ${longestStreak})` : ""
-            }`}
-            aria-label={`Current prayer streak: ${currentStreak} days`}
-          >
-            <Flame
-              size={12.5}
-              className={`shrink-0 transition-colors ${
-                currentStreak > 0
-                  ? "text-[#F59E0B] fill-[#F59E0B]/90 animate-pulse"
-                  : "text-stone-400 fill-none"
-              }`}
-            />
-            <span className="text-[12px] sm:text-[12.5px] font-bold font-sans text-white leading-none tabular-nums">
-              {currentStreak}
+        {/* Bright Translucent Footer: Hijri Date + Tawfiq AI Link */}
+        <Link
+          to="/mentor"
+          state={{ animatedEntry: true }}
+          className="group relative z-10 mt-auto w-full bg-white/80 backdrop-blur-md hover:bg-white/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134D37] focus-visible:ring-inset"
+          aria-label="Open Tawfiq AI"
+        >
+          <div className="max-w-md w-full mx-auto px-4 py-2.5 sm:px-5 flex items-center justify-between text-[#0F2F21]">
+            <span className="text-[11.5px] font-semibold text-stone-700 truncate">
+              {getHijriDate(now)}
             </span>
-            <span className="text-[8.5px] sm:text-[9px] uppercase tracking-wider font-bold text-stone-200 leading-none whitespace-nowrap">
-              DAY STREAK
+
+            <span className="text-[12.5px] font-bold text-stone-700 shrink-0">
+              Tawfiq AI
             </span>
           </div>
+        </Link>
+      </section>
 
-          {/* Main Card Content (Middle-Lower Hero Area): Beautifully balanced vertical placement, reducing excessive space below */}
-          <div className="relative z-10 pt-11 pb-4 px-5 sm:pt-12 sm:pb-5 sm:px-6 pr-28 sm:pr-32">
-            {/* Left Column: Primary prayer name, refined numeric countdown, readable start time */}
-            <div className="min-w-0">
-              <h1
-                className="text-[34px] sm:text-[36px] font-serif font-normal tracking-tight text-[#FFFDF8] leading-none"
-                style={{ textShadow: "0 2px 10px rgba(0, 0, 0, 0.40)" }}
-              >
-                {prayerInfo.nextPrayer}
-              </h1>
+      <main className="max-w-md mx-auto px-4 pt-4 space-y-3.5">
 
-              {/* Refined Live Numeric Countdown: 06:02:48 (25-28px, clean sans-serif, medium weight, tabular numerals, subtle colons) */}
-              {countdownData && (
-                <div
-                  className="mt-2 text-[25px] sm:text-[27px] font-medium font-sans text-[#FFFDF8] select-none leading-none inline-flex items-baseline"
-                  style={{
-                    fontVariantNumeric: "tabular-nums",
-                    textShadow: "0 2px 8px rgba(0, 0, 0, 0.38)",
-                  }}
-                  aria-label={`Time remaining until ${prayerInfo.nextPrayer}: ${countdownData.formatted}`}
-                >
-                  <span className="tabular-nums tracking-tight">{countdownData.hrs}</span>
-                  <span className="text-[#FFFDF8]/70 px-[2px] font-normal select-none" aria-hidden="true">:</span>
-                  <span className="tabular-nums tracking-tight">{countdownData.mins}</span>
-                  <span className="text-[#FFFDF8]/70 px-[2px] font-normal select-none" aria-hidden="true">:</span>
-                  <span className="tabular-nums tracking-tight">{countdownData.secs}</span>
-                </div>
-              )}
-
-              <p
-                className="text-[#EBF3ED] text-[13.5px] sm:text-[14px] mt-1.5 font-medium font-sans tracking-normal leading-normal"
-                style={{ textShadow: "0 1px 8px rgba(0, 0, 0, 0.38)" }}
-              >
-                Begins at {prayerInfo.nextTime}
-              </p>
-            </div>
-          </div>
-
-          {/* Seamless Translucent Glass-Fade Tawfiq AI Footer: Integrated directly with the Kaaba photograph */}
-          <Link
-            to="/mentor"
-            state={{ animatedEntry: true }}
-            className="group relative z-10 mt-auto w-full px-5 py-3.5 sm:px-6 sm:py-4 flex items-center justify-between text-white select-none transition-all duration-200 hover:brightness-110 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-inset"
-            aria-label="Open Tawfiq AI"
-          >
-            {/* Seamless Translucent Glass-Fade Background Layer: Zero hard border, photograph visible throughout */}
-            <div
-              className="absolute inset-0 mentor-glass-fade-bg pointer-events-none transition-opacity duration-300 group-hover:opacity-95"
-              aria-hidden="true"
-            />
-
-            {/* Left: Sparkle Icon and primary 'Tawfiq AI' label */}
-            <div className="relative z-10 flex items-center gap-2.5 sm:gap-3 min-w-0">
-              <div
-                className="w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-full bg-white/10 border border-white/20 flex items-center justify-center shrink-0 shadow-inner group-hover:bg-white/15 transition-colors"
-                aria-hidden="true"
-              >
-                <Sparkles size={14} className="text-emerald-300 transition-transform duration-300 group-hover:scale-110" />
-              </div>
-
-              <span
-                className="font-semibold text-[15px] sm:text-[16px] text-[#FFFDF8] tracking-tight whitespace-nowrap leading-tight"
-                style={{ textShadow: "0 1px 6px rgba(0,0,0,0.4)" }}
-              >
-                Tawfiq AI
-              </span>
-            </div>
-
-            {/* Right: Refined right-facing arrow with smooth hover glide */}
-            <div
-              className="relative z-10 flex items-center justify-center shrink-0 w-6 h-6 rounded-full text-emerald-100 group-hover:text-white transition-all duration-200 group-hover:translate-x-1"
-              aria-hidden="true"
-            >
-              <ArrowRight size={15} strokeWidth={2.4} />
-            </div>
-          </Link>
-        </section>
-
-        {/* 5 Obligatory Prayers Section: Predictable layout with refined typography & prominent Mark Salah action */}
-        <section className="bg-white rounded-[22px] p-4 sm:p-5 border border-[#E7E2D9] shadow-[0_2px_10px_-2px_rgba(0,0,0,0.03)]">
+        {/* 5 Obligatory Prayers Section: Open editorial list on the warm canvas */}
+        <section className="pt-2">
           {/* Section Header: Obligatory Prayers */}
-          <div className="mb-3.5 sm:mb-4 px-0.5">
+          <div className="mb-2.5 px-1">
             <h2 className="text-[20px] sm:text-[22px] font-bold text-stone-900 tracking-tight leading-tight">
               Obligatory Prayers
             </h2>
           </div>
 
-          {/* Consistent 5-Row List with Clean Hierarchy */}
-          <div className="divide-y divide-[#F0ECE4]">
+          {/* Consistent 5-Row List with Clean Hairline Dividers */}
+          <div className="divide-y divide-[#E8E2D7] border-y border-[#E8E2D7]">
             {PRAYERS.map((key) => {
               const name = PRAYER_NAMES[key];
               const time = prayerInfo.times[key];
@@ -785,8 +570,8 @@ export default function PrayerDashboard() {
               return (
                 <div
                   key={key}
-                  className={`py-3.5 px-2.5 sm:px-3 rounded-xl flex items-center justify-between gap-2.5 sm:gap-3 transition-colors ${
-                    isNext ? "bg-[#EDF4F0]" : "hover:bg-[#FAF9F6]"
+                  className={`py-3.5 px-2 sm:px-2.5 flex items-center justify-between gap-2.5 sm:gap-3 transition-colors ${
+                    isNext ? "bg-white/80 rounded-xl" : "hover:bg-[#EFECE4]/60"
                   }`}
                 >
                   {/* Left Column: Prayer Name + NEXT badge */}
@@ -796,7 +581,7 @@ export default function PrayerDashboard() {
                     </span>
                     {isNext && (
                       <span
-                        className="text-[9.5px] sm:text-[10px] font-semibold bg-[#1C4533] text-white px-1.5 py-0.5 rounded-[4px] leading-none uppercase tracking-wider shrink-0"
+                        className="text-[9.5px] sm:text-[10px] font-semibold bg-white text-black border border-stone-300 px-1.5 py-0.5 rounded-[4px] leading-none uppercase tracking-wider shrink-0"
                         aria-label="Next upcoming prayer"
                       >
                         NEXT
@@ -821,20 +606,18 @@ export default function PrayerDashboard() {
                             e.stopPropagation();
                             setSelectedPrayerForLog(key);
                           }}
-                          className={`w-full h-[35px] px-2 rounded-full text-[12px] sm:text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-95 border shadow-2xs cursor-pointer group ${
-                            status === "late"
-                              ? "bg-[#F5EEDF] hover:bg-[#EDE3CE] text-[#745517] border-[#E3D6BC]"
-                              : "bg-[#E6F0EA] hover:bg-[#DCECE1] text-[#14422F] border-[#BFD9C7]"
+                          className={`w-full h-[35px] px-2 rounded-full text-[12px] sm:text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-95 bg-white hover:bg-stone-100 text-black border shadow-2xs cursor-pointer group ${
+                            status === "late" ? "border-stone-400" : "border-stone-900"
                           }`}
                           title={`${name}: ${status === "jamaah" ? "Prayed with Jama'ah" : status === "late" ? "Prayed late" : "Prayed without Jama'ah"} • Tap to edit`}
                           aria-label={`${name} logged. Tap to edit.`}
                         >
                           {status === "jamaah" ? (
-                            <Users size={13.5} className="text-[#14422F] shrink-0" />
+                            <Users size={13.5} className="text-black shrink-0" />
                           ) : status === "late" ? (
-                            <Clock size={13.5} className="text-[#745517] shrink-0" />
+                            <Clock size={13.5} className="text-black shrink-0" />
                           ) : (
-                            <CheckCircle2 size={13.5} className="text-[#14422F] stroke-[2.2] shrink-0" />
+                            <CheckCircle2 size={13.5} className="text-black stroke-[2.2] shrink-0" />
                           )}
                           <span className="truncate">
                             {status === "jamaah" ? "With Jama'ah" : status === "late" ? "Prayed late" : "Without Jama'ah"}
@@ -847,11 +630,11 @@ export default function PrayerDashboard() {
                             e.stopPropagation();
                             setSelectedPrayerForLog(key);
                           }}
-                          className="w-full h-[35px] px-2 rounded-full text-[12px] sm:text-[12.5px] font-medium inline-flex items-center justify-center gap-1 transition-all duration-150 active:scale-95 bg-[#FDE8E8] text-[#9B1C1C] border border-[#F8B4B4] shadow-2xs cursor-pointer"
+                          className="w-full h-[35px] px-2 rounded-full text-[12px] sm:text-[12.5px] font-medium inline-flex items-center justify-center gap-1 transition-all duration-150 active:scale-95 bg-white hover:bg-stone-100 text-black border border-stone-300 shadow-2xs cursor-pointer"
                           title="Missed • Tap to edit"
                           aria-label={`${name} marked as missed. Tap to edit.`}
                         >
-                          <XCircle size={13.5} className="stroke-[2.2] shrink-0" />
+                          <XCircle size={13.5} className="text-black stroke-[2.2] shrink-0" />
                           <span className="truncate">Missed</span>
                         </button>
                       ) : (
@@ -861,7 +644,7 @@ export default function PrayerDashboard() {
                             e.stopPropagation();
                             setSelectedPrayerForLog(key);
                           }}
-                          className="w-full h-[35px] px-2 rounded-full text-[12.5px] sm:text-[13px] font-medium inline-flex items-center justify-center transition-all duration-150 active:scale-95 bg-[#1B4332] hover:bg-[#143527] text-white shadow-2xs cursor-pointer hover:shadow-sm"
+                          className="w-full h-[35px] px-2 rounded-full text-[12.5px] sm:text-[13px] font-medium inline-flex items-center justify-center transition-all duration-150 active:scale-95 bg-white hover:bg-stone-100 text-black border border-stone-300 shadow-2xs cursor-pointer hover:shadow-sm"
                           title={`Log ${name} Salah`}
                           aria-label={`Log ${name} Salah`}
                         >
@@ -877,9 +660,9 @@ export default function PrayerDashboard() {
         </section>
 
         {/* 12 Daily Sunnah Prayers (Sunan al-Rawatib) Section */}
-        <section className="bg-white rounded-[22px] p-4 sm:p-5 border border-[#E7E2D9] shadow-[0_2px_10px_-2px_rgba(0,0,0,0.03)]">
+        <section className="pt-3">
           {/* Section Header: Title + Accurate Rak'ahs Progress */}
-          <div className="mb-3.5 sm:mb-4 px-0.5">
+          <div className="mb-3 px-1">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-[20px] sm:text-[22px] font-bold text-stone-900 tracking-tight leading-tight">
@@ -892,7 +675,7 @@ export default function PrayerDashboard() {
 
               {/* Progress Count Badge */}
               <div className="text-right shrink-0">
-                <span className="text-[13.5px] sm:text-[14.5px] font-bold text-[#134D37] tabular-nums">
+                <span className="text-[13.5px] sm:text-[14.5px] font-bold text-black tabular-nums">
                   {completedSunnahRakahs} / {TOTAL_SUNNAH_RAKAHS}
                 </span>
                 <span className="text-[11px] text-[#6E685F] block leading-none mt-0.5">
@@ -902,9 +685,9 @@ export default function PrayerDashboard() {
             </div>
 
             {/* Restrained Progress Bar */}
-            <div className="mt-3 h-2 w-full bg-[#EAE5DD] rounded-full overflow-hidden p-0.5 border border-[#DFD9CD]">
+            <div className="mt-3 h-1.5 w-full bg-[#E6E0D5] rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#134D37] rounded-full transition-all duration-300 ease-out motion-reduce:transition-none"
+                className="h-full bg-black rounded-full transition-all duration-300 ease-out motion-reduce:transition-none"
                 style={{
                   width: `${Math.min(
                     100,
@@ -916,7 +699,7 @@ export default function PrayerDashboard() {
           </div>
 
           {/* 4 Obligatory Prayer Rows for Sunnah Tracking: Fajr, Dhuhr, Maghrib, Isha */}
-          <div className="divide-y divide-[#F0ECE4]">
+          <div className="divide-y divide-[#E8E2D7] border-y border-[#E8E2D7]">
             {SUNNAH_RAWATIB.map((item) => {
               const prayerKey = item.prayerKey;
               const prayerSunnahState = sunnahStatuses[prayerKey] || {};
@@ -933,7 +716,7 @@ export default function PrayerDashboard() {
               return (
                 <div
                   key={prayerKey}
-                  className="py-3.5 px-2.5 sm:px-3 rounded-xl flex items-center justify-between gap-2.5 sm:gap-3 transition-colors hover:bg-[#FAF9F6]"
+                  className="py-3.5 px-2 sm:px-2.5 flex items-center justify-between gap-2.5 sm:gap-3 transition-colors hover:bg-[#EFECE4]/60"
                 >
                   {/* Left Column: Prayer Name + Sunnah Information & Indicators */}
                   <div className="min-w-0">
@@ -942,12 +725,12 @@ export default function PrayerDashboard() {
                         {item.name}
                       </span>
                       {isFullyCompleted ? (
-                        <span className="text-[10px] font-semibold bg-[#E6F0EA] text-[#14422F] border border-[#BFD9C7] px-1.5 py-0.5 rounded-full leading-none shrink-0 inline-flex items-center gap-1">
+                        <span className="text-[10px] font-semibold bg-white text-black border border-stone-300 px-1.5 py-0.5 rounded-full leading-none shrink-0 inline-flex items-center gap-1">
                           <CheckCircle2 size={10} className="shrink-0" />
                           <span>All Done</span>
                         </span>
                       ) : isPartiallyCompleted ? (
-                        <span className="text-[10px] font-semibold bg-[#F5EEDF] text-[#745517] border border-[#E3D6BC] px-1.5 py-0.5 rounded-full leading-none shrink-0">
+                        <span className="text-[10px] font-semibold bg-white text-black border border-stone-300 px-1.5 py-0.5 rounded-full leading-none shrink-0">
                           {prayerCompletedRakahs} / {item.totalRakahs}
                         </span>
                       ) : null}
@@ -961,16 +744,16 @@ export default function PrayerDashboard() {
 
                       {/* Explicit visual set indicators for multi-set prayers like Dhuhr */}
                       {item.sets.length > 1 && (
-                        <div className="flex items-center gap-1 text-[11px] select-none">
+                        <div className="flex items-center gap-2 text-[11.5px] select-none">
                           {item.sets.map((set) => {
                             const isDone = !!prayerSunnahState[set.id];
                             return (
                               <span
                                 key={set.id}
-                                className={`px-1.5 py-0.5 rounded-[4px] font-medium text-[10.5px] border transition-colors ${
+                                className={`font-medium transition-colors ${
                                   isDone
-                                    ? "bg-[#E6F0EA] text-[#14422F] border-[#BFD9C7]"
-                                    : "bg-[#F7F5EF] text-stone-600 border-[#E5DFD5]"
+                                    ? "text-black underline decoration-black/40 underline-offset-2"
+                                    : "text-stone-500"
                                 }`}
                               >
                                 {set.id === "before" ? "4 Pre" : "2 Post"}
@@ -982,24 +765,24 @@ export default function PrayerDashboard() {
                     </div>
                   </div>
 
-                  {/* Right Column: Log Sunnah Action Button (Reuses Tawfiq Action Language) */}
+                  {/* Right Column: Log Sunnah Action Button */}
                   <div className="shrink-0 w-[102px] sm:w-[110px] text-right flex items-center justify-end">
                     {isFullyCompleted ? (
                       <button
                         type="button"
                         onClick={() => setSelectedSunnahForLog(item)}
-                        className="w-full h-[35px] px-2 rounded-full text-[12.5px] sm:text-[13px] font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-95 bg-[#E6F0EA] hover:bg-[#DCECE1] text-[#14422F] border border-[#BFD9C7] shadow-2xs cursor-pointer group"
+                        className="w-full h-[35px] px-2 rounded-full text-[12.5px] sm:text-[13px] font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-95 bg-white hover:bg-stone-100 text-black border border-stone-900 shadow-2xs cursor-pointer group"
                         title="Completed • Tap to edit or view"
                         aria-label={`${item.name} Sunnah completed. Tap to edit.`}
                       >
-                        <CheckCircle2 size={14} className="text-[#14422F] stroke-[2.2] shrink-0" />
+                        <CheckCircle2 size={14} className="text-black stroke-[2.2] shrink-0" />
                         <span className="truncate">Done</span>
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => setSelectedSunnahForLog(item)}
-                        className="w-full h-[35px] px-2 rounded-full text-[12.5px] sm:text-[13px] font-medium inline-flex items-center justify-center transition-all duration-150 active:scale-95 bg-[#1B4332] hover:bg-[#143527] text-white shadow-2xs cursor-pointer hover:shadow-sm"
+                        className="w-full h-[35px] px-2 rounded-full text-[12.5px] sm:text-[13px] font-medium inline-flex items-center justify-center transition-all duration-150 active:scale-95 bg-white hover:bg-stone-100 text-black border border-stone-300 shadow-2xs cursor-pointer hover:shadow-sm"
                         title={`Log ${item.name} Sunnah prayers`}
                         aria-label={`Log ${item.name} Sunnah prayers`}
                       >
@@ -1013,140 +796,14 @@ export default function PrayerDashboard() {
           </div>
         </section>
 
-        {/* Daily Dhikr Card */}
-        <section className="bg-white rounded-[22px] p-5 border border-[#E7E2D9] shadow-[0_2px_8px_-2px_rgba(0,0,0,0.03)]">
-          {/* Card Header: Simplified Daily Dhikr Heading without decorative icon or subtitle */}
-          <div className="flex items-center justify-between">
-            <h3 className="text-[20px] sm:text-[21px] font-bold text-stone-900 leading-none tracking-tight">
-              Daily Dhikr
-            </h3>
-            {/* Authentic Dhikr Switcher: SubhanAllah, Alhamdulillah, Allahu Akbar, La ilaha illallah */}
-            <div className="flex items-center gap-1 bg-[#F5F2EA] p-1 rounded-xl border border-[#EBE4D7]">
-              {DHIKR_ITEMS.map((item, idx) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() =>
-                    setDhikrState((prev) => ({
-                      index: idx,
-                      count: prev.index === idx ? prev.count : 0,
-                    }))
-                  }
-                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg transition-all ${
-                    dhikrState.index === idx
-                      ? "bg-[#134D37] text-white shadow-xs"
-                      : "text-[#726B60] hover:text-[#134D37]"
-                  }`}
-                  title={`${item.transliteration} (${idx + 1}/${DHIKR_ITEMS.length})`}
-                >
-                  {item.shortCode || item.transliteration.slice(0, 3)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Main Dhikr Content: Arabic dhikr & transliteration as an accessible interactive tap target */}
-          <div className="mt-4">
-            <button
-              type="button"
-              onClick={handleCountDhikr}
-              className="w-full py-4 px-3 bg-[#FAF8F5] hover:bg-[#F3EFE7] active:scale-[0.99] border border-[#EFE9DF] rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer select-none group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134D37]/30"
-              aria-label={`Count ${currentDhikr.transliteration}. Currently ${dhikrState.count} of ${currentDhikr.target}. Tap to increment.`}
-            >
-              <span
-                dir="rtl"
-                lang="ar"
-                className="text-[28px] sm:text-[30px] font-bold text-[#134D37] leading-relaxed tracking-normal transition-transform group-hover:scale-[1.01]"
-                style={{ fontFamily: "'Amiri', 'Traditional Arabic', 'Scheherazade New', serif" }}
-              >
-                {currentDhikr.arabic}
-              </span>
-              <span className="text-[13px] sm:text-[14px] text-[#5C574F] font-medium mt-1">
-                {currentDhikr.transliteration} • {currentDhikr.translation}
-              </span>
-            </button>
-          </div>
-
-          {/* Functional Dhikr Counter: Substantial, polished, clearly visible progress bar */}
-          <div className="mt-4 space-y-2">
-            <div className="flex items-center justify-between text-xs sm:text-[13px]">
-              <span className="text-[#6E685F] font-medium">Today's progress</span>
-              <div className="flex items-center gap-1.5">
-                {isDhikrCompleted && (
-                  <span className="text-[11px] font-semibold text-[#134D37] bg-[#E3EEE6] px-2 py-0.5 rounded-full">
-                    Completed
-                  </span>
-                )}
-                <span className="text-[#134D37] font-bold tabular-nums">
-                  {dhikrState.count} / {currentDhikr.target}
-                </span>
-              </div>
-            </div>
-            {/* Substantial, polished progress track with rounded corners and Tawfiq green fill */}
-            <div className="h-2.5 sm:h-3 w-full bg-[#EAE5DD] rounded-full overflow-hidden p-0.5 border border-[#DFD9CD]">
-              <div
-                className="h-full bg-[#134D37] rounded-full transition-all duration-300 ease-out motion-reduce:transition-none"
-                style={{
-                  width: `${Math.min(
-                    100,
-                    Math.max(
-                      0,
-                      Math.round((dhikrState.count / (currentDhikr.target || 33)) * 100)
-                    )
-                  )}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Card Footer: Primary "Count Dhikr" button and visually consistent "Reset" button */}
-          <div className="mt-5 pt-3.5 border-t border-[#F0EBE1] flex items-center gap-2.5">
-            {/* Primary Action: Count Dhikr */}
-            <button
-              type="button"
-              onClick={handleCountDhikr}
-              className="flex-1 h-11 bg-[#134D37] hover:bg-[#0E3D2B] active:scale-[0.98] text-white font-semibold text-[13px] sm:text-sm rounded-xl flex items-center justify-center gap-2 shadow-xs transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134D37]/40 cursor-pointer select-none"
-              aria-label={`Count ${currentDhikr.transliteration}. Current count is ${dhikrState.count} of ${currentDhikr.target}`}
-            >
-              <span>Count Dhikr</span>
-              <Plus size={16} className="text-white/85" />
-            </button>
-
-            {/* Reset Button: Identical height, typography, corner radius, padding, alignment & color styling with safety confirmation */}
-            <button
-              type="button"
-              onClick={handleResetClick}
-              disabled={dhikrState.count === 0 && !isResetConfirming}
-              className={`h-11 px-4 sm:px-5 font-semibold text-[13px] sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134D37]/40 ${
-                isResetConfirming
-                  ? "bg-amber-700 text-white hover:bg-amber-800 shadow-xs animate-pulse cursor-pointer"
-                  : dhikrState.count === 0
-                  ? "bg-[#134D37]/15 text-[#134D37]/40 cursor-not-allowed border border-[#134D37]/10"
-                  : "bg-[#134D37] hover:bg-[#0E3D2B] text-white shadow-xs active:scale-[0.98] cursor-pointer"
-              }`}
-              aria-label={
-                isResetConfirming
-                  ? "Confirm resetting dhikr counter to 0"
-                  : "Reset dhikr counter to 0"
-              }
-              title={
-                dhikrState.count === 0
-                  ? "Counter is at 0"
-                  : isResetConfirming
-                  ? "Tap again to confirm reset"
-                  : "Reset counter to 0"
-              }
-            >
-              <RotateCcw size={15} className={isResetConfirming ? "animate-spin" : ""} />
-              <span>{isResetConfirming ? "Confirm?" : "Reset"}</span>
-            </button>
-          </div>
-        </section>
+        {/* Innovative Daily Dhikr Counter (Tasbih Ring, Independent Counts & Focus Mode) */}
+        <DailyDhikrCounter todayDateStr={todayDateStr} userScope={userScope} />
 
         {/* Morning & Evening Adhkar Recommendations (Time-aware, independent session tracking) */}
         <AdhkarRecommendationSection
           todayDateStr={todayDateStr}
           currentHour={now.getHours()}
+          userScope={userScope}
         />
 
         {/* Multi-Verse Islamic Inspiration Carousel with Smooth Horizontal Sliding Transitions */}
@@ -1186,7 +843,7 @@ export default function PrayerDashboard() {
                   <h3 className="text-[17px] sm:text-[18px] font-semibold text-stone-900 leading-none">
                     Log {PRAYER_NAMES[selectedPrayerForLog]} Salah
                   </h3>
-                  <span className="text-xs font-medium text-[#134D37] bg-[#E3EEE6] px-2 py-0.5 rounded-full">
+                  <span className="text-xs font-medium text-black bg-white border border-stone-300 px-2 py-0.5 rounded-full">
                     {prayerInfo.times[selectedPrayerForLog]}
                   </span>
                 </div>
@@ -1198,7 +855,7 @@ export default function PrayerDashboard() {
               <button
                 type="button"
                 onClick={() => setSelectedPrayerForLog(null)}
-                className="w-7 h-7 rounded-full bg-[#EFE9DF] text-[#6E685F] hover:bg-[#E4DDCF] flex items-center justify-center transition-colors focus:outline-none cursor-pointer"
+                className="w-7 h-7 rounded-full bg-white text-black border border-stone-300 hover:bg-stone-100 flex items-center justify-center transition-colors focus:outline-none cursor-pointer"
                 aria-label="Close sheet"
               >
                 <X size={15} />
@@ -1218,24 +875,22 @@ export default function PrayerDashboard() {
                     onClick={() => setSelectedStatusForModal(opt.key)}
                     className={`w-full text-left p-3 rounded-xl border transition-all duration-150 active:scale-[0.99] flex items-center justify-between cursor-pointer ${
                       isSelected
-                        ? "bg-[#EBF3EE] border-[#134D37] ring-1 ring-[#134D37] shadow-xs"
-                        : opt.isMissed
-                        ? "bg-white hover:bg-rose-50/50 border-[#E8E2D7] text-stone-900"
-                        : "bg-white hover:bg-[#F7F4EC] border-[#E8E2D7] text-stone-900"
+                        ? "bg-white border-black ring-1 ring-black shadow-xs"
+                        : "bg-white hover:bg-stone-50 border-[#E8E2D7] text-black"
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
                         className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                           isSelected
-                            ? "bg-[#134D37] text-white"
+                            ? "bg-white text-black border border-black"
                             : `${opt.badgeBg} ${opt.badgeText}`
                         }`}
                       >
                         <IconComponent size={16} />
                       </div>
                       <div className="min-w-0">
-                        <h4 className="text-[13.5px] sm:text-[14px] font-semibold text-stone-900 leading-tight">
+                        <h4 className="text-[13.5px] sm:text-[14px] font-semibold text-black leading-tight">
                           {opt.title}
                         </h4>
                         <p className="text-[11px] sm:text-[11.5px] text-[#6E685F] truncate mt-0.5">
@@ -1248,11 +903,11 @@ export default function PrayerDashboard() {
                       <div
                         className={`w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${
                           isSelected
-                            ? "border-[#134D37] bg-[#134D37] text-white"
+                            ? "border-black bg-white text-black"
                             : "border-[#C5BEB3] bg-transparent"
                         }`}
                       >
-                        {isSelected && <Check size={12} strokeWidth={3} className="text-white" />}
+                        {isSelected && <Check size={12} strokeWidth={3} className="text-black" />}
                       </div>
                     </div>
                   </button>
@@ -1272,8 +927,8 @@ export default function PrayerDashboard() {
                 }}
                 className={`w-full h-11 font-semibold text-[13.5px] sm:text-sm rounded-xl flex items-center justify-center gap-2 transition-all shadow-xs ${
                   selectedStatusForModal
-                    ? "bg-[#134D37] hover:bg-[#0E3D2B] text-white active:scale-[0.98] cursor-pointer"
-                    : "bg-[#134D37]/15 text-[#134D37]/40 cursor-not-allowed border border-[#134D37]/10"
+                    ? "bg-white hover:bg-stone-100 text-black border border-stone-900 active:scale-[0.98] cursor-pointer"
+                    : "bg-white/60 text-stone-400 cursor-not-allowed border border-stone-200"
                 }`}
               >
                 <span>Save Prayer Log</span>
@@ -1299,26 +954,29 @@ export default function PrayerDashboard() {
         )}
 
       {/* Slide-up Bottom Sheet for 12 Daily Sunnah Prayers (Sunan al-Rawatib) */}
-      {selectedSunnahForLog && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Log ${selectedSunnahForLog.name} Sunnah prayers`}
-          className="fixed inset-0 z-[100] flex flex-col justify-end"
-        >
-          {/* Backdrop with soft blur */}
+      {selectedSunnahForLog &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            onClick={() => setSelectedSunnahForLog(null)}
-            className="fixed inset-0 bg-stone-900/50 backdrop-blur-[2px] transition-opacity duration-300 animate-in fade-in"
-          />
-
-          {/* Bottom Sheet Drawer content - Constrained to ~40% max height with safe area */}
-          <div
-            className="relative w-full max-w-md mx-auto bg-[#FAF8F5] rounded-t-[28px] shadow-[0_-10px_40px_rgba(0,0,0,0.22)] border-t border-[#E5DFD5] px-5 pt-3 z-10 animate-in slide-in-from-bottom duration-300 flex flex-col max-h-[85dvh] overflow-hidden"
-            style={{
-              paddingBottom: "max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))",
-            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Log ${selectedSunnahForLog.name} Sunnah prayers`}
+            className="fixed inset-0 z-[100] flex flex-col justify-end"
           >
+            {/* Backdrop with soft blur */}
+            <div
+              onClick={() => setSelectedSunnahForLog(null)}
+              className="fixed inset-0 bg-stone-900/50 backdrop-blur-[2px] transition-opacity duration-300 animate-in fade-in"
+            />
+
+            {/* Bottom Sheet Drawer content - Constrained to ~40% max height with safe area */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-md mx-auto bg-[#FAF8F5] rounded-t-[28px] shadow-[0_-10px_40px_rgba(0,0,0,0.22)] border-t border-[#E5DFD5] px-5 pt-3 z-10 animate-in slide-in-from-bottom duration-300 flex flex-col max-h-[85dvh] overflow-hidden"
+              style={{
+                paddingBottom: "max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))",
+              }}
+            >
             {/* Grab handle indicator */}
             <div className="w-10 h-1.5 bg-[#D3CDC4] rounded-full mx-auto mb-2.5 shrink-0" />
 
@@ -1329,7 +987,7 @@ export default function PrayerDashboard() {
                   <h3 className="text-[17px] font-semibold text-stone-900 leading-none">
                     Log {selectedSunnahForLog.name} Sunnah
                   </h3>
-                  <span className="text-xs font-medium text-[#134D37] bg-[#E3EEE6] px-2 py-0.5 rounded-full">
+                  <span className="text-xs font-medium text-black bg-white border border-stone-300 px-2 py-0.5 rounded-full">
                     {selectedSunnahForLog.totalRakahs} Rak'ahs Total
                   </span>
                 </div>
@@ -1341,14 +999,14 @@ export default function PrayerDashboard() {
               <button
                 type="button"
                 onClick={() => setSelectedSunnahForLog(null)}
-                className="w-7 h-7 rounded-full bg-[#EFE9DF] text-[#6E685F] hover:bg-[#E4DDCF] flex items-center justify-center transition-colors focus:outline-none"
+                className="w-7 h-7 rounded-full bg-white text-black border border-stone-300 hover:bg-stone-100 flex items-center justify-center transition-colors focus:outline-none cursor-pointer"
                 aria-label="Close sheet"
               >
                 <X size={15} />
               </button>
             </div>
 
-            {/* Sunnah Sets Grid: Before Fard / After Fard cards matching obligatory options visual language */}
+            {/* Sunnah Sets Grid: Before Fard / After Fard cards */}
             <div className={`mt-3 grid gap-2 sm:gap-2.5 ${selectedSunnahForLog.sets.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
               {selectedSunnahForLog.sets.map((set) => {
                 const prayerSunnahState = sunnahStatuses[selectedSunnahForLog.prayerKey] || {};
@@ -1359,46 +1017,38 @@ export default function PrayerDashboard() {
                     key={set.id}
                     type="button"
                     onClick={() => handleToggleSunnahSet(selectedSunnahForLog.prayerKey, set.id)}
-                    className={`text-left p-3.5 rounded-2xl border transition-all duration-200 active:scale-[0.98] flex flex-col justify-between ${
+                    className={`text-left p-3.5 rounded-2xl border transition-all duration-200 active:scale-[0.98] flex flex-col justify-between cursor-pointer ${
                       isCompleted
-                        ? "bg-[#173F2E] text-white border-[#173F2E] shadow-sm"
-                        : "bg-white hover:bg-[#F5F2EB] border-[#E8E2D7] text-stone-900"
+                        ? "bg-white text-black border-2 border-black shadow-sm"
+                        : "bg-white hover:bg-stone-50 border-[#E8E2D7] text-black"
                     }`}
                   >
                     <div className="flex items-center justify-between w-full mb-1.5">
                       <div
                         className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                           isCompleted
-                            ? "bg-white/20 text-white"
-                            : "bg-[#DFEDE4] text-[#163B2C]"
+                            ? "bg-white text-black border border-black"
+                            : "bg-white text-black border border-stone-200"
                         }`}
                       >
                         <CheckCircle2 size={15} />
                       </div>
                       {isCompleted ? (
-                        <span className="text-[10px] font-semibold bg-white/25 text-white px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                        <span className="text-[10px] font-semibold bg-white text-black border border-black px-2 py-0.5 rounded-full inline-flex items-center gap-1">
                           Completed
                         </span>
                       ) : (
-                        <span className="text-[10px] font-semibold bg-[#FAF8F5] text-stone-600 border border-[#DDD7CD] px-1.5 py-0.5 rounded-full">
+                        <span className="text-[10px] font-semibold bg-white text-stone-600 border border-stone-300 px-1.5 py-0.5 rounded-full">
                           Pending
                         </span>
                       )}
                     </div>
 
                     <div>
-                      <h4
-                        className={`text-[14px] font-semibold leading-tight ${
-                          isCompleted ? "text-white" : "text-stone-900"
-                        }`}
-                      >
+                      <h4 className="text-[14px] font-semibold leading-tight text-black">
                         {set.label} · {set.rakahs} Rak'ahs
                       </h4>
-                      <p
-                        className={`text-[11.5px] mt-0.5 leading-tight ${
-                          isCompleted ? "text-white/80" : "text-[#6E685F]"
-                        }`}
-                      >
+                      <p className="text-[11.5px] mt-0.5 leading-tight text-[#6E685F]">
                         {set.desc}
                       </p>
                     </div>
@@ -1415,17 +1065,32 @@ export default function PrayerDashboard() {
               <button
                 type="button"
                 onClick={() => setSelectedSunnahForLog(null)}
-                className="text-[12.5px] font-semibold text-[#14422F] hover:bg-[#DCECE1] bg-[#E6F0EA] border border-[#BFD9C7] rounded-lg transition-colors py-1.5 px-3.5 cursor-pointer shadow-2xs"
+                className="text-[12.5px] font-semibold text-black hover:bg-stone-100 bg-white border border-stone-300 rounded-lg transition-colors py-1.5 px-3.5 cursor-pointer shadow-2xs"
               >
                 Done
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
 
       {/* Floating Active Azan Player */}
       <FloatingAzanPlayer />
+
+      {/* Simple Nearest Mosque & Area Sheet */}
+      <NearestMosqueSheet
+        isOpen={isMosqueSheetOpen}
+        onClose={() => setIsMosqueSheetOpen(false)}
+        location={location}
+        calcPrefs={calcPrefs}
+        selectedMosque={selectedMosque}
+        onUpdated={() => {
+          setLocation(getSavedLocation());
+          setCalcPrefs(getCalculationPreferences());
+          setSelectedMosque(getSelectedMosque());
+        }}
+      />
 
       {/* Centralized Settings & Preferences Modal (Location, Azan Audio, Notifications & Account) */}
       {isSettingsOpen && (

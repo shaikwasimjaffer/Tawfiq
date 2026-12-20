@@ -5,6 +5,7 @@ import {
   saveRegisteredUser,
   findUserByEmail,
   updateUserPassword,
+  updateActiveUserProfile,
   setActiveUserSession,
   clearActiveUserSession,
 } from "@/lib/userStorage";
@@ -62,6 +63,20 @@ const authWrapper = {
       }
     }
     return null;
+  },
+  async updateMe(updates) {
+    if (appParams.appBaseUrl && appParams.token && originalAuth.updateMe) {
+      try {
+        const res = await originalAuth.updateMe(updates);
+        if (res) {
+          updateActiveUserProfile(res);
+          return res;
+        }
+      } catch (e) {
+        console.warn("Base44 updateMe() fallback:", e);
+      }
+    }
+    return updateActiveUserProfile(updates);
   },
   async loginViaEmailPassword(email, password) {
     if (appParams.appBaseUrl && originalAuth.loginViaEmailPassword) {

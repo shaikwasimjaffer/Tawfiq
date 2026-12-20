@@ -40,10 +40,97 @@
         },
       };
     </script>
+    <style>
+      html, body { background-color: #F7F5EF; }
+      @keyframes tawfiqMarkBreathe {
+        0%, 100% { opacity: 0.72; transform: scale(0.96); }
+        50% { opacity: 1; transform: scale(1); }
+      }
+      @keyframes tawfiqHaloPulse {
+        0%, 100% { opacity: 0.35; transform: scale(0.92); }
+        50% { opacity: 0.75; transform: scale(1.06); }
+      }
+      .tawfiq-splash {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: #F7F5EF;
+        z-index: 50;
+        user-select: none;
+      }
+      .tawfiq-splash-stage {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 72px;
+        height: 72px;
+      }
+      .tawfiq-splash-halo {
+        position: absolute;
+        inset: 0;
+        border-radius: 22px;
+        background: radial-gradient(circle, rgba(19, 77, 55, 0.11) 0%, rgba(19, 77, 55, 0.03) 60%, transparent 100%);
+        animation: tawfiqHaloPulse 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      .tawfiq-splash-mark {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        color: #134D37;
+        animation: tawfiqMarkBreathe 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tawfiq-splash-halo,
+        .tawfiq-splash-mark {
+          animation: none !important;
+          opacity: 1;
+          transform: none;
+        }
+      }
+    </style>
     <title>Tawfiq — Devotion, Without the Noise</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="tawfiq-splash" aria-busy="true" aria-label="Loading Tawfiq">
+        <div class="tawfiq-splash-stage">
+          <div class="tawfiq-splash-halo"></div>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            class="tawfiq-splash-mark"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 2.5C7.5 5.8 4 9.5 4 14.5V21.5H20V14.5C20 9.5 16.5 5.8 12 2.5Z"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M12 6.5C9 8.8 6.8 11.5 6.8 15V21.5H17.2V15C17.2 11.5 15 8.8 12 6.5Z"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-opacity="0.75"
+            />
+            <path
+              d="M12 10.5V17.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+            <circle cx="12" cy="18.5" r="0.75" fill="currentColor" />
+          </svg>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

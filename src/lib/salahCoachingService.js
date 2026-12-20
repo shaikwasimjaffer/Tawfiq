@@ -10,7 +10,17 @@
  * - Privacy-respecting: respects user consent settings.
  */
 
-import { PRAYERS, PRAYER_NAMES, getPrayerTimes, getNextPrayerInfo, formatTime12 } from "./prayerUtils.js";
+import {
+  PRAYERS,
+  PRAYER_NAMES,
+  getPrayerTimes,
+  getNextPrayerInfo,
+  formatTime12,
+  isPrayerCompleted,
+  calculatePrayerStreak,
+  getLocalDateString,
+  getStoredCompletedDates,
+} from "./prayerUtils.js";
 import { getStoredQazaState } from "./useQaza.js";
 
 /**
@@ -27,15 +37,11 @@ export function getAuthorizedUserPrayerContext(userScope = "") {
     const totalQazaOwed = PRAYERS.reduce((sum, p) => sum + (qazaLedger[p] || 0), 0);
 
     // 3. Completed prayer dates for streak
-    let completedDates = [];
-    const storedDates = localStorage.getItem(`tawfiq_completed_prayer_dates_${userScope}`);
-    if (storedDates) {
-      completedDates = JSON.parse(storedDates);
-    }
+    const completedDates = getStoredCompletedDates(userScope);
 
     // 4. Today's prayer statuses
     const now = new Date();
-    const todayDateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const todayDateStr = getLocalDateString(now);
     let todayStatuses = {};
     const storedToday = localStorage.getItem(`tawfiq_prayers_${userScope}${todayDateStr}`);
     if (storedToday) {
@@ -45,11 +51,12 @@ export function getAuthorizedUserPrayerContext(userScope = "") {
     // Calculate completed count for today
     const completedTodayCount = PRAYERS.filter((p) => {
       const s = todayStatuses[p];
-      return s === "on_time" || s === "jamaah" || s === "made_up";
+      return isPrayerCompleted(s) || s === "made_up";
     }).length;
 
-    // Next upcoming prayer
+    // Next upcoming prayer & streak
     const nextPrayer = getNextPrayerInfo(now);
+    const streakInfo = calculatePrayerStreak(completedDates, now);
 
     return {
       hasUserData: true,
@@ -60,10 +67,10 @@ export function getAuthorizedUserPrayerContext(userScope = "") {
       qazaLedger,
       qazaHistory,
       completedDatesCount: completedDates.length,
-      currentStreakDays: qazaHistory.streakDays || (completedDates.length > 0 ? 1 : 0),
-      nextPrayerName: nextPrayer.name,
-      nextPrayerTime: formatTime12(nextPrayer.time),
-      nextPrayerRemainingMinutes: nextPrayer.minutesRemaining,
+      currentStreakDays: streakInfo.currentStreak,
+      nextPrayerName: nextPrayer.nextPrayer,
+      nextPrayerTime: nextPrayer.nextTime,
+      nextPrayerRemainingMinutes: nextPrayer.diffMinutes,
     };
   } catch (err) {
     console.warn("[salahCoachingService] Error reading user context:", err);

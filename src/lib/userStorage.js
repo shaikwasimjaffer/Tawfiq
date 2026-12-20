@@ -157,6 +157,123 @@ export function createUserVault(email, name = "", authProvider = "email", avatar
 }
 
 /**
+ * Hydrates global service localStorage keys from a signed-in user's saved settings
+ * if present in their profile vault, then notifies listeners.
+ */
+export function hydrateSettingsFromUserVault(user) {
+  const saved = user?.profile?.settings;
+  if (!saved || typeof saved !== "object") return;
+
+  try {
+    if (saved.location && Number.isFinite(saved.location.latitude) && Number.isFinite(saved.location.longitude)) {
+      localStorage.setItem("tawfiq_user_location", JSON.stringify(saved.location));
+    }
+    if (saved.calcPrefs && typeof saved.calcPrefs === "object") {
+      localStorage.setItem("tawfiq_calc_preferences", JSON.stringify(saved.calcPrefs));
+    }
+    if (saved.audioPrefs && typeof saved.audioPrefs === "object") {
+      localStorage.setItem("tawfiq_azan_audio_prefs", JSON.stringify(saved.audioPrefs));
+    }
+    if (saved.notificationSettings && typeof saved.notificationSettings === "object") {
+      localStorage.setItem("tawfiq_prayer_notification_settings", JSON.stringify(saved.notificationSettings));
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("tawfiq_settings_hydrated", { detail: saved }));
+      window.dispatchEvent(new CustomEvent("tawfiq_location_updated", { detail: { hydrated: true } }));
+    }
+  } catch (err) {
+    console.warn("[UserStorage] Failed to hydrate settings from user vault:", err);
+  }
+}
+
+/**
+ * Updates the active authenticated user's profile/settings in both the registered
+ * users vault and the active session, then broadcasts auth state change.
+ */
+export function updateActiveUserProfile(updates = {}) {
+  if (!updates || typeof updates !== "object") return null;
+  try {
+    const raw = localStorage.getItem(ACTIVE_USER_KEY);
+    if (!raw) return null;
+    const current = JSON.parse(raw);
+    if (!current?.email) return null;
+
+    const mergedProfile = {
+      ...(current.profile || {}),
+      ...(updates.profile || {}),
+      settings: {
+        ...(current.profile?.settings || {}),
+        ...(updates.profile?.settings || {}),
+      },
+    };
+
+    const updated = saveRegisteredUser({
+      ...current,
+      ...updates,
+      id: current.id,
+      email: current.email,
+      profile: mergedProfile,
+    });
+
+    if (!updated) return null;
+    const { password: _omitted, ...sessionUser } = updated;
+    localStorage.setItem(ACTIVE_USER_KEY, JSON.stringify(sessionUser));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("tawfiq_auth_state_changed", { detail: { user: sessionUser } }));
+    }
+    return sessionUser;
+  } catch (err) {
+    console.warn("[UserStorage] Failed to update active user profile:", err);
+    return null;
+  }
+}
+
+/**
+ * Persists a partial settings snapshot ({ location, calcPrefs, audioPrefs, notificationSettings })
+ * into the active authenticated user's profile vault.
+ */
+export function syncSettingsToUserVault(settingsPatch = {}) {
+  if (!settingsPatch || typeof settingsPatch !== "object") return;
+  try {
+    const raw = localStorage.getItem(ACTIVE_USER_KEY);
+    if (!raw) return;
+    const current = JSON.parse(raw);
+    if (!current?.email) return;
+
+    const profileUpdates = {
+      settings: settingsPatch,
+    };
+    if (settingsPatch.calcPrefs) {
+      if (settingsPatch.calcPrefs.madhabId) {
+        profileUpdates.madhhab = settingsPatch.calcPrefs.madhabId;
+      }
+      if (settingsPatch.calcPrefs.methodId) {
+        profileUpdates.calculationMethod = settingsPatch.calcPrefs.methodId;
+      }
+    }
+
+    const updated = saveRegisteredUser({
+      ...current,
+      profile: {
+        ...(current.profile || {}),
+        ...profileUpdates,
+        settings: {
+          ...(current.profile?.settings || {}),
+          ...settingsPatch,
+        },
+      },
+    });
+
+    if (updated) {
+      const { password: _omitted, ...sessionUser } = updated;
+      localStorage.setItem(ACTIVE_USER_KEY, JSON.stringify(sessionUser));
+    }
+  } catch (err) {
+    console.warn("[UserStorage] Failed to sync settings to user vault:", err);
+  }
+}
+
+/**
  * Sets the active authenticated user and persists the session
  */
 export function setActiveUserSession(user, token = null) {
@@ -181,6 +298,8 @@ export function setActiveUserSession(user, token = null) {
   } catch (err) {
     console.error("[UserStorage] Failed to persist active user session:", err);
   }
+
+  hydrateSettingsFromUserVault(sessionUser);
 
   // Dispatch auth event so all open tabs and components react immediately
   if (typeof window !== "undefined") {

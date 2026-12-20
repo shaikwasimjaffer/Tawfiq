@@ -39,7 +39,6 @@ import {
   PRAYER_DISPLAY_NAMES,
   ISLAMIC_JURISPRUDENCE_SOURCES,
 } from "@/lib/qazaEngine";
-import BottomNav from "@/components/BottomNav";
 import { toast } from "sonner";
 
 import QazaWizardModal from "@/components/qaza/QazaWizardModal";
@@ -1041,8 +1040,6 @@ export default function Qaza() {
         isOpen={isJurisprudenceOpen}
         onClose={() => setIsJurisprudenceOpen(false)}
       />
-
-      <BottomNav />
     </div>
   );
 }

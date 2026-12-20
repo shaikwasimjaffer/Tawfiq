@@ -124,11 +124,27 @@ export function getPrayerTimes(date = new Date(), customLocation = null, customP
   const loc = customLocation || getSavedLocation();
   const prefs = customPrefs || getCalculationPreferences();
   const methodId = prefs.methodId || loc.method || "MWL";
-  const params = resolveCalculationParameters(methodId, prefs.madhabId || "shafi");
 
   try {
     const coords = new Coordinates(loc.latitude, loc.longitude);
-    const targetDate = new Date(date);
+    const params = resolveCalculationParameters(
+      methodId,
+      prefs.madhabId || loc.madhab || "shafi",
+      coords
+    );
+
+    if (prefs.adjustments && typeof prefs.adjustments === "object") {
+      for (const k of ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]) {
+        const adj = Number(prefs.adjustments[k]);
+        if (Number.isFinite(adj) && adj !== 0) {
+          params.adjustments[k] = (params.adjustments[k] || 0) + Math.round(adj);
+        }
+      }
+    }
+
+    const localDateStr = getLocalDateString(date, loc?.timezone);
+    const [y, m, d] = localDateStr.split("-").map(Number);
+    const targetDate = new Date(y, m - 1, d);
     const pt = new PrayerTimes(coords, targetDate, params);
 
     return {
@@ -154,9 +170,27 @@ export function getPrayerTimes(date = new Date(), customLocation = null, customP
   }
 }
 
-export function formatTime12(date) {
+export function formatTime12(date, timezone = null) {
   if (!date || isNaN(new Date(date).getTime())) return "";
   const d = new Date(date);
+  if (timezone && typeof timezone === "string") {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: timezone,
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }).formatToParts(d);
+      const hour = parts.find((p) => p.type === "hour")?.value;
+      const minute = parts.find((p) => p.type === "minute")?.value;
+      const dayPeriod = parts.find((p) => p.type === "dayPeriod")?.value;
+      if (hour && minute && dayPeriod) {
+        return `${hour}:${minute} ${dayPeriod.toUpperCase()}`;
+      }
+    } catch {
+      // Fallback to device local time if timezone is invalid
+    }
+  }
   let hours = d.getHours();
   const minutes = d.getMinutes();
   const ampm = hours >= 12 ? "PM" : "AM";
@@ -195,9 +229,9 @@ export function getNextPrayerInfo(now = new Date(), customLocation = null, custo
   let targetDate = next.time;
   let targetTime = next.time.getTime();
   if (targetTime <= nowMs) {
-    // Tomorrow's Fajr
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    // Tomorrow's Fajr in the location's calendar
+    const [y, m, d] = getLocalDateString(now, loc?.timezone).split("-").map(Number);
+    const tomorrow = new Date(Date.UTC(y, m - 1, d + 1, 12, 0, 0));
     const tomorrowTimes = getPrayerTimes(tomorrow, loc, customPrefs);
     targetDate = tomorrowTimes.fajr;
     targetTime = tomorrowTimes.fajr.getTime();
@@ -215,19 +249,19 @@ export function getNextPrayerInfo(now = new Date(), customLocation = null, custo
     currentPrayerKey: current.key,
     nextPrayer: next.name,
     nextPrayerKey: next.key,
-    nextTime: formatTime12(targetDate),
+    nextTime: formatTime12(targetDate, loc?.timezone),
     nextDate: targetDate,
     diffMinutes,
     countdownText,
     qiblaBearing,
     location: loc,
     times: {
-      fajr: formatTime12(times.fajr),
-      sunrise: formatTime12(times.sunrise),
-      dhuhr: formatTime12(times.dhuhr),
-      asr: formatTime12(times.asr),
-      maghrib: formatTime12(times.maghrib),
-      isha: formatTime12(times.isha),
+      fajr: formatTime12(times.fajr, loc?.timezone),
+      sunrise: formatTime12(times.sunrise, loc?.timezone),
+      dhuhr: formatTime12(times.dhuhr, loc?.timezone),
+      asr: formatTime12(times.asr, loc?.timezone),
+      maghrib: formatTime12(times.maghrib, loc?.timezone),
+      isha: formatTime12(times.isha, loc?.timezone),
     },
     rawTimes: times,
   };
@@ -263,8 +297,8 @@ export function getVoluntaryPrayerInfo(now = new Date(), customLocation = null, 
   // Identify next upcoming voluntary prayer
   let next = schedule.find((s) => s.time.getTime() > nowMs);
   if (!next) {
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const [y, m, d] = getLocalDateString(now, loc?.timezone).split("-").map(Number);
+    const tomorrow = new Date(Date.UTC(y, m - 1, d + 1, 12, 0, 0));
     const tomorrowTimes = getPrayerTimes(tomorrow, loc, customPrefs);
     next = {
       key: "tahajjud",
@@ -276,11 +310,11 @@ export function getVoluntaryPrayerInfo(now = new Date(), customLocation = null, 
   return {
     nextVoluntaryKey: next.key,
     times: {
-      tahajjud: formatTime12(tahajjud),
-      ishraq: formatTime12(ishraq),
-      duha: formatTime12(duha),
-      awwabin: formatTime12(awwabin),
-      witr: formatTime12(witr),
+      tahajjud: formatTime12(tahajjud, loc?.timezone),
+      ishraq: formatTime12(ishraq, loc?.timezone),
+      duha: formatTime12(duha, loc?.timezone),
+      awwabin: formatTime12(awwabin, loc?.timezone),
+      witr: formatTime12(witr, loc?.timezone),
     },
     dates: {
       tahajjud,
@@ -391,46 +425,26 @@ export function calculatePrayerStreak(dates = [], referenceDate = new Date(), ti
 
   const isActiveToday = validDatesSet.has(todayStr);
 
-  const yesterday = new Date(
-    referenceDate.getFullYear(),
-    referenceDate.getMonth(),
-    referenceDate.getDate() - 1,
-    12,
-    0,
-    0,
-  );
-  const yesterdayStr = getLocalDateString(yesterday, timezone);
+  const [ty, tm, td] = todayStr.split("-").map(Number);
+  const todayUtcNoon = Date.UTC(ty, tm - 1, td, 12, 0, 0);
+  const yesterdayStr = new Date(todayUtcNoon - 86400000).toISOString().slice(0, 10);
 
   let currentStreak = 0;
-  let checkDate = null;
+  let cursorMs = null;
 
   if (isActiveToday) {
-    checkDate = new Date(
-      referenceDate.getFullYear(),
-      referenceDate.getMonth(),
-      referenceDate.getDate(),
-      12,
-      0,
-      0,
-    );
+    cursorMs = todayUtcNoon;
   } else if (validDatesSet.has(yesterdayStr)) {
     // Preserve streak during today
-    checkDate = new Date(
-      yesterday.getFullYear(),
-      yesterday.getMonth(),
-      yesterday.getDate(),
-      12,
-      0,
-      0,
-    );
+    cursorMs = todayUtcNoon - 86400000;
   }
 
-  if (checkDate) {
+  if (cursorMs !== null) {
     while (true) {
-      const curStr = getLocalDateString(checkDate, timezone);
+      const curStr = new Date(cursorMs).toISOString().slice(0, 10);
       if (validDatesSet.has(curStr)) {
         currentStreak++;
-        checkDate.setDate(checkDate.getDate() - 1);
+        cursorMs -= 86400000;
       } else {
         break;
       }

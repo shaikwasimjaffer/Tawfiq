@@ -3,7 +3,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { Eye, EyeOff, Loader2, ArrowRight } from "lucide-react";
-import AuthLayout, { TawfiqSquareLogo } from "@/components/AuthLayout";
+import AuthLayout from "@/components/AuthLayout";
 import GoogleIcon from "@/components/GoogleIcon";
 import { toast } from "sonner";
 import { createUserVault, setActiveUserSession } from "@/lib/userStorage";
@@ -73,6 +73,7 @@ export default function Login() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading || googleLoading) return;
     setError("");
 
     const cleanEmail = email.trim();
@@ -126,95 +127,100 @@ export default function Login() {
 
   return (
     <AuthLayout
+      variant="monochrome"
+      showTopNav={false}
+      showBrand={false}
       title="Sign in"
       subtitle=""
-      showTopNav={false}
-      customLogo={<TawfiqSquareLogo className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl" />}
       footer={
-        <p className="text-[#5C5549] text-xs">
+        <p className="text-[#777777] text-[14px]">
           New to Tawfiq?{" "}
           <Link
             to="/register"
-            className="text-[#134D37] font-bold hover:underline underline-offset-4 transition-colors ml-1 focus:outline-none focus:ring-2 focus:ring-[#134D37]/20 rounded"
+            className="text-[#111111] font-semibold hover:underline underline-offset-4 transition-colors ml-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
           >
             Create an account
           </Link>
         </p>
       }
     >
-      {/* Google OAuth Action - Generously Rounded Pill Button */}
+      {/* Google Sign-In Button */}
       <button
         type="button"
         onClick={handleGoogle}
         disabled={googleLoading || loading}
-        className="w-full h-11 sm:h-12 px-5 rounded-full border border-[#D5CDC0] bg-white hover:bg-[#FAF8F5] text-[#2A261F] text-[13.5px] sm:text-[14px] font-semibold flex items-center justify-center gap-3 transition-all shadow-[0_1px_4px_rgba(0,0,0,0.04)] hover:shadow-[0_2px_8px_rgba(0,0,0,0.06)] active:scale-[0.99] outline-none focus-visible:ring-2 focus-visible:ring-[#134D37]/30 group disabled:opacity-60 cursor-pointer"
+        className="w-full h-[54px] sm:h-[56px] px-4 rounded-[11px] border border-[#DEDEDE] bg-[#FFFFFF] hover:bg-[#F7F7F7] active:bg-[#F0F0F0] text-[#111111] text-[15px] font-medium flex items-center justify-center gap-3 transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2 disabled:bg-[#FAFAFA] disabled:text-[#777777] disabled:border-[#E0E0E0] disabled:cursor-not-allowed cursor-pointer"
         aria-label="Continue with Google"
       >
         {googleLoading ? (
-          <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin text-[#134D37]" />
+          <Loader2 className="w-5 h-5 animate-spin text-[#111111]" aria-hidden="true" />
         ) : (
-          <GoogleIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 group-hover:scale-105 transition-transform" />
+          <GoogleIcon className="w-5 h-5 shrink-0" />
         )}
         <span>Continue with Google</span>
       </button>
 
       {/* Divider */}
-      <div className="relative my-5 sm:my-6 flex items-center justify-center">
-        <div className="w-full border-t border-[#EAE4D9]" />
-        <span className="absolute px-3 bg-white text-[10.5px] uppercase tracking-widest text-[#787062] font-semibold">
+      <div className="my-7 flex items-center gap-3">
+        <div className="flex-1 border-t border-[#EEEEEE]" />
+        <span className="text-[12px] uppercase tracking-[0.07em] text-[#777777] font-medium whitespace-nowrap">
           or sign in with email
         </span>
+        <div className="flex-1 border-t border-[#EEEEEE]" />
       </div>
 
       {/* Error Banner */}
       {error && (
         <div
+          id="login-error"
           role="alert"
           aria-live="polite"
-          className="mb-4 p-3 sm:p-3.5 rounded-xl bg-[#FDF2F2] border border-[#F8B4B4] text-[#9B1C1C] text-xs leading-relaxed flex items-start gap-2.5 shadow-2xs"
+          className="mb-5 p-3.5 rounded-[11px] bg-[#FFFFFF] border border-[#333333] text-[#111111] text-[13.5px] leading-relaxed flex items-start gap-2.5"
         >
-          <div className="w-1.5 h-1.5 rounded-full bg-[#9B1C1C] mt-1.5 shrink-0" />
+          <div className="w-1.5 h-1.5 rounded-full bg-[#111111] mt-2 shrink-0" />
           <p className="flex-1 font-medium">{error}</p>
         </div>
       )}
 
       {/* Sign-in Form */}
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        {/* Email Field - No Leading Icon, Explicit Label & Placeholder */}
-        <div className="space-y-1.5 text-left">
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate aria-busy={loading}>
+        {/* Email Field */}
+        <div className="space-y-2 text-left">
           <label
             htmlFor="login-email"
-            className="block text-xs font-bold text-[#3B362C] uppercase tracking-wider text-[10.5px]"
+            className="block text-[14px] sm:text-[14.5px] font-medium text-[#222222] leading-snug"
           >
-            EMAIL ADDRESS
+            Email address
           </label>
           <input
             id="login-email"
             type="email"
             autoComplete="email"
             required
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "login-error" : undefined}
             placeholder="Enter your email"
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);
               if (error) setError("");
             }}
-            className="w-full h-11 sm:h-12 px-3.5 sm:px-4 bg-[#FAF8F5] border border-[#DDD7CC] rounded-xl sm:rounded-2xl text-[14px] text-[#2A261F] placeholder:text-[#9C9487] focus:outline-none focus:bg-white focus:border-[#134D37] focus:ring-3 focus:ring-[#134D37]/15 transition-all font-medium"
+            className="box-border w-full h-[54px] sm:h-[56px] px-4 bg-[#FFFFFF] border border-[#DEDEDE] rounded-[11px] text-[15px] text-[#222222] placeholder:text-[#898989] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#333333] focus-visible:ring-2 focus-visible:ring-[#111111]/20 transition-colors font-normal"
           />
         </div>
 
-        {/* Password Field - No Leading Icon, Preserved Eye Toggle & Explicit Placeholder */}
-        <div className="space-y-1.5 text-left">
-          <div className="flex items-center justify-between">
+        {/* Password Field */}
+        <div className="space-y-2 text-left">
+          <div className="flex items-center justify-between gap-2">
             <label
               htmlFor="login-password"
-              className="block text-xs font-bold text-[#3B362C] uppercase tracking-wider text-[10.5px]"
+              className="block text-[14px] sm:text-[14.5px] font-medium text-[#222222] leading-snug"
             >
-              PASSWORD
+              Password
             </label>
             <Link
               to="/forgot-password"
-              className="text-[11.5px] font-semibold text-[#134D37] hover:underline underline-offset-2 transition-colors focus:outline-none focus:ring-1 focus:ring-[#134D37]/30 rounded"
+              className="text-[13.5px] font-medium text-[#333333] hover:text-[#111111] hover:underline underline-offset-4 py-1 px-1 -mr-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2 rounded shrink-0"
             >
               Forgot password?
             </Link>
@@ -225,47 +231,51 @@ export default function Login() {
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               required
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "login-error" : undefined}
               placeholder="Enter your password"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
                 if (error) setError("");
               }}
-              className="w-full h-11 sm:h-12 pl-3.5 sm:pl-4 pr-11 bg-[#FAF8F5] border border-[#DDD7CC] rounded-xl sm:rounded-2xl text-[14px] text-[#2A261F] placeholder:text-[#9C9487] focus:outline-none focus:bg-white focus:border-[#134D37] focus:ring-3 focus:ring-[#134D37]/15 transition-all font-medium"
+              className="box-border w-full h-[54px] sm:h-[56px] pl-4 pr-12 bg-[#FFFFFF] border border-[#DEDEDE] rounded-[11px] text-[15px] text-[#222222] placeholder:text-[#898989] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#333333] focus-visible:ring-2 focus-visible:ring-[#111111]/20 transition-colors font-normal"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#787062] hover:text-[#2A261F] hover:bg-[#EAE4D9]/50 transition-colors rounded-xl focus:outline-none focus:ring-1 focus:ring-[#134D37]/30 cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center bg-[#FFFFFF] text-[#666666] hover:text-[#111111] hover:bg-[#F7F7F7] transition-colors rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]/30 cursor-pointer"
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
               {showPassword ? (
-                <EyeOff className="w-4 h-4" />
+                <EyeOff className="w-[18px] h-[18px]" aria-hidden="true" />
               ) : (
-                <Eye className="w-4 h-4" />
+                <Eye className="w-[18px] h-[18px]" aria-hidden="true" />
               )}
             </button>
           </div>
         </div>
 
         {/* Primary Submit Button */}
-        <button
-          type="submit"
-          disabled={loading || googleLoading}
-          className="w-full h-11 sm:h-12 mt-2 bg-[#134D37] hover:bg-[#0E3B2A] active:bg-[#0A2D20] text-white rounded-xl sm:rounded-2xl text-[14px] sm:text-[14.5px] font-bold flex items-center justify-center gap-2.5 shadow-[0_4px_16px_rgba(19,77,55,0.22)] hover:shadow-[0_6px_20px_rgba(19,77,55,0.28)] transition-all disabled:opacity-50 disabled:pointer-events-none active:scale-[0.99] outline-none focus-visible:ring-4 focus-visible:ring-[#134D37]/30 cursor-pointer"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin text-white" />
-              <span>Signing in...</span>
-            </>
-          ) : (
-            <>
-              <span>Sign in to Tawfiq</span>
-              <ArrowRight className="w-4 h-4 text-white/80" />
-            </>
-          )}
-        </button>
+        <div className="pt-1">
+          <button
+            type="submit"
+            disabled={loading || googleLoading}
+            className="w-full h-[55px] sm:h-[56px] bg-[#FFFFFF] hover:bg-[#F7F7F7] active:bg-[#F0F0F0] text-[#111111] border border-[#BDBDBD] rounded-[11px] text-[16px] font-semibold flex items-center justify-center gap-2.5 transition-colors disabled:bg-[#FAFAFA] disabled:text-[#777777] disabled:border-[#E0E0E0] disabled:cursor-not-allowed active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2 cursor-pointer"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin text-[#111111]" aria-hidden="true" />
+                <span>Signing in...</span>
+              </>
+            ) : (
+              <>
+                <span>Sign in to Tawfiq</span>
+                <ArrowRight className="w-[18px] h-[18px] text-[#111111]" aria-hidden="true" />
+              </>
+            )}
+          </button>
+        </div>
       </form>
     </AuthLayout>
   );

@@ -8,8 +8,9 @@
  * Strictly separates audio and notifications, deduplicates events, and integrates with PWA Service Worker.
  */
 import { getPrayerTimes, formatTime12, getLocalDateString } from "./prayerUtils.js";
-import { getSavedLocation } from "./locationService.js";
+import { getSavedLocation, LOCATION_UPDATED_EVENT } from "./locationService.js";
 import { azanAudioService } from "./azanAudioService.js";
+import { syncSettingsToUserVault } from "./userStorage.js";
 
 const SETTINGS_KEY = "tawfiq_prayer_notification_settings";
 const NOTIFIED_KEY = "tawfiq_notified_prayers";
@@ -52,6 +53,12 @@ export class AzanScheduler {
 
     if (typeof window !== "undefined") {
       this.start();
+      window.addEventListener("tawfiq_settings_hydrated", () => {
+        this.reloadSettings();
+      });
+      window.addEventListener(LOCATION_UPDATED_EVENT, () => {
+        this.checkPrayerSchedule();
+      });
     }
   }
 
@@ -89,11 +96,18 @@ export class AzanScheduler {
     return JSON.parse(JSON.stringify(DEFAULT_PRAYER_CONFIG));
   }
 
+  reloadSettings() {
+    this.settings = this.loadSettings();
+    this.notifySubscribers();
+    this.checkPrayerSchedule();
+  }
+
   saveSettings(newSettings) {
     this.settings = { ...this.settings, ...newSettings };
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
     } catch {}
+    syncSettingsToUserVault({ notificationSettings: this.settings });
     this.notifySubscribers();
   }
 
@@ -128,6 +142,19 @@ export class AzanScheduler {
         advanceMinutes: Number(minutes) || 0,
       },
     });
+  }
+
+  setAllAdvanceReminders(minutes) {
+    const mins = Number(minutes) || 0;
+    const batch = {};
+    for (const key of Object.keys(DEFAULT_PRAYER_CONFIG)) {
+      const current = this.getPrayerConfig(key);
+      batch[key] = {
+        ...current,
+        advanceMinutes: mins,
+      };
+    }
+    this.saveSettings(batch);
   }
 
   setPrayerSetting(prayerKey, modeOrConfig) {
@@ -251,10 +278,10 @@ export class AzanScheduler {
    * Dispatches gentle advance reminder (5 or 10 minutes before prayer)
    * Strictly separates advance notification from loud Azan audio.
    */
-  async triggerAdvanceReminder(prayerKey, prayerDate, minutes, dateStr = getLocalDateString(new Date())) {
+  async triggerAdvanceReminder(prayerKey, prayerDate, minutes, dateStr = getLocalDateString(new Date(), getSavedLocation()?.timezone)) {
     this.markEventAsNotified(dateStr, prayerKey, `advance_${minutes}`);
     const pName = PRAYER_NAMES[prayerKey] || prayerKey;
-    const timeStr = formatTime12(prayerDate);
+    const timeStr = formatTime12(prayerDate, getSavedLocation()?.timezone);
 
     this.lastTriggeredPrayer = {
       type: "advance",
@@ -290,7 +317,7 @@ export class AzanScheduler {
     this.markEventAsNotified(dateStr, prayerKey, "at_prayer");
 
     const pName = PRAYER_NAMES[prayerKey] || prayerKey;
-    const timeStr = formatTime12(prayerDate);
+    const timeStr = formatTime12(prayerDate, getSavedLocation()?.timezone);
 
     this.lastTriggeredPrayer = {
       type: "at_prayer",

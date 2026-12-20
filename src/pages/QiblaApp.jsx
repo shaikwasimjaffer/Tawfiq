@@ -14,7 +14,7 @@ import {
   RotateCw,
   RotateCcw,
 } from "lucide-react";
-import { getSavedLocation } from "@/lib/locationService";
+import { getSavedLocation, LOCATION_UPDATED_EVENT } from "@/lib/locationService";
 import {
   calculateQiblaBearing,
   calculateDistanceToKaabaKm,
@@ -40,8 +40,14 @@ export default function QiblaApp() {
     }
   }, [setSearchParams]);
 
-  // Location state
-  const [location] = useState(() => getSavedLocation());
+  // Location state (synced with Settings / GPS updates)
+  const [location, setLocation] = useState(() => getSavedLocation());
+
+  useEffect(() => {
+    const syncLocation = () => setLocation(getSavedLocation());
+    window.addEventListener(LOCATION_UPDATED_EVENT, syncLocation);
+    return () => window.removeEventListener(LOCATION_UPDATED_EVENT, syncLocation);
+  }, []);
 
   // Calculations (safe fallback if stored coordinates are ever malformed)
   const safeLat = Number.isFinite(location?.latitude) ? location.latitude : 21.4225;

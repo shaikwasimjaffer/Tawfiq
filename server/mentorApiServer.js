@@ -1,18 +1,11 @@
-/**
- * Tawfiq Mentor Secure Server-Side Model Routing Middleware
- *
- * Runs exclusively on Node.js server side.
- * - Manages server-side process.env.GEMINI_API_KEY (never exposed to client bundle).
- * - Enforces in-memory IP rate limiting (15 req/min).
- * - Enforces payload size constraints (max 32KB).
- * - Enforces request timeout (10s).
- * - Handles graceful fallback when key is not configured or rate limits/quota are exceeded.
- */
+import fs from "fs";
+import path from "path";
 
-// In-memory sliding window rate limiter: IP -> timestamps[]
+const GEMINI_FLASH_MODEL = "gemini-3-flash-preview";
+
 const rateLimitMap = new Map();
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
-const MAX_REQUESTS_PER_WINDOW = 15;
+const MAX_REQUESTS_PER_WINDOW = 30;
 
 function isRateLimited(ip) {
   const now = Date.now();
@@ -27,9 +20,46 @@ function isRateLimited(ip) {
   return false;
 }
 
+function readEnvFileKey(filename) {
+  try {
+    const filePath = path.resolve(process.cwd(), filename);
+    if (!fs.existsSync(filePath)) return "";
+    const content = fs.readFileSync(filePath, "utf8");
+    const candidates = [];
+    for (const line of content.split(/\r?\n/)) {
+      const match = line.match(/^\s*(VITE_GEMINI_API_KEY|GEMINI_API_KEY)\s*=\s*(.+)\s*$/);
+      if (match) {
+        const val = match[2].trim().replace(/^["']|["']$/g, "");
+        if (val.length >= 20) {
+          candidates.push(val);
+        }
+      }
+    }
+    return candidates[0] || "";
+  } catch {
+    return "";
+  }
+}
+
+function resolveServerGeminiKey(customApiKey) {
+  if (customApiKey && customApiKey.trim().length >= 20) {
+    return customApiKey.trim();
+  }
+  const envKey = [process.env.VITE_GEMINI_API_KEY, process.env.GEMINI_API_KEY].find(
+    (k) => typeof k === "string" && k.trim().length >= 20
+  );
+  if (envKey) return envKey.trim();
+
+  return (
+    readEnvFileKey(".env.local") ||
+    readEnvFileKey(".env.production.local") ||
+    readEnvFileKey(".env") ||
+    ""
+  );
+}
+
 export function createMentorApiMiddleware() {
   return async (req, res, next) => {
-    // Only intercept /api/mentor/generate POST requests
     const url = req.url?.split("?")[0];
     if (url !== "/api/mentor/generate" || req.method !== "POST") {
       return next();
@@ -44,23 +74,22 @@ export function createMentorApiMiddleware() {
       res.writeHead(429, { "Content-Type": "application/json" });
       res.end(
         JSON.stringify({
-          error: "Rate limit exceeded. Please wait a moment before sending another query.",
+          error: "Rate limit exceeded. Please wait a moment.",
           status: "rate_limited",
         })
       );
       return;
     }
 
-    // Read request body with 32KB size limit
     let body = "";
     let size = 0;
-    const MAX_SIZE = 32 * 1024;
+    const MAX_SIZE = 128 * 1024;
 
     req.on("data", (chunk) => {
       size += chunk.length;
       if (size > MAX_SIZE) {
         res.writeHead(413, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: "Payload too large. Maximum size is 32KB." }));
+        res.end(JSON.stringify({ error: "Payload too large." }));
         req.destroy();
         return;
       }
@@ -78,152 +107,87 @@ export function createMentorApiMiddleware() {
           return;
         }
 
-        const { prompt, query } = payload;
-        if (!prompt || typeof prompt !== "string") {
-          res.writeHead(400, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ error: "Missing required prompt string" }));
-          return;
-        }
-
-        const pythonServerUrl = process.env.ISLAMIC_LLM_URL;
-        if (pythonServerUrl) {
-          try {
-            const pyRes = await fetch(pythonServerUrl, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                query: query || prompt,
-                prompt,
-                format_json: true,
-                evidence_xml: payload.evidenceXml || payload.evidence_xml,
-              }),
-              signal: AbortSignal.timeout(2000),
-            });
-
-            if (pyRes.ok) {
-              const pyData = await pyRes.json();
-              if (pyData.status === "success" && pyData.rawContent) {
-                res.writeHead(200, { "Content-Type": "application/json" });
-                res.end(
-                  JSON.stringify({
-                    status: "success",
-                    engine: "python_islamic_llm",
-                    model: pyData.model || "llama3.1:latest",
-                    rawContent: pyData.rawContent,
-                  })
-                );
-                return;
-              }
-            }
-          } catch (pyErr) {
-            console.debug("[MentorApiServer] Python LLM server unavailable, switching to Gemini:", pyErr?.message);
-          }
-        }
-
-        const apiKey =
-          payload.customApiKey ||
-          process.env.GEMINI_API_KEY ||
-          process.env.VITE_GEMINI_API_KEY ||
-          "";
+        const apiKey = resolveServerGeminiKey(payload.customApiKey);
         if (!apiKey) {
-          // Both Python neural engine and Gemini key unavailable -> local client grounded reasoner fallback
-          res.writeHead(200, { "Content-Type": "application/json" });
+          res.writeHead(400, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              status: "offline",
-              message: "Server operating in local grounded mode (Python neural engine offline, no GEMINI_API_KEY set).",
+              status: "missing_key",
+              error: "No valid Gemini API key found.",
             })
           );
           return;
         }
 
-        // Step 2: Gemini Cloud Reasoner with Model Cascade
-        const candidateModels = [
-          "gemini-3.5-flash",
-          "gemini-flash-lite-latest",
-          "gemini-3-flash-preview",
-          "gemini-3.5-flash-lite",
-          "gemini-3.8-flash",
-        ];
-        let rawContent = null;
-        let lastError = null;
+        const contents = Array.isArray(payload.contents) && payload.contents.length > 0
+          ? payload.contents
+          : payload.prompt
+          ? [{ role: "user", parts: [{ text: String(payload.prompt) }] }]
+          : null;
 
-        for (const model of candidateModels) {
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-          
-          for (let attempt = 0; attempt < 2; attempt++) {
-            try {
-              const controller = new AbortController();
-              const timeout = setTimeout(() => controller.abort(), 18000);
-
-              const geminiRes = await fetch(endpoint, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                signal: controller.signal,
-                body: JSON.stringify({
-                  contents: [{ parts: [{ text: prompt }] }],
-                  generationConfig: {
-                    temperature: 0.3,
-                    responseMimeType: "application/json",
-                  },
-                }),
-              });
-
-              clearTimeout(timeout);
-
-              if (geminiRes.ok) {
-                const data = await geminiRes.json();
-                rawContent = data.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (rawContent) {
-                  break;
-                }
-              } else if (geminiRes.status === 503 && attempt === 0) {
-                // Momentary spike, wait 1.5s and retry before switching models
-                await new Promise((r) => setTimeout(r, 1500));
-                continue;
-              } else {
-                const errText = await geminiRes.text();
-                lastError = `Model ${model} returned ${geminiRes.status}`;
-              }
-            } catch (modelErr) {
-              lastError = modelErr.message;
-              if (attempt === 0) {
-                await new Promise((r) => setTimeout(r, 1000));
-                continue;
-              }
-            }
-          }
-
-          if (rawContent) break;
+        if (!contents) {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Missing required prompt or contents" }));
+          return;
         }
 
-        if (rawContent) {
-          res.writeHead(200, { "Content-Type": "application/json" });
+        const model = payload.model || GEMINI_FLASH_MODEL;
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 30000);
+
+        const geminiRes = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({ contents }),
+        });
+
+        clearTimeout(timeout);
+
+        if (!geminiRes.ok) {
+          const errData = await geminiRes.json().catch(() => ({}));
+          const msg = errData?.error?.message || `Gemini returned HTTP ${geminiRes.status}`;
+          res.writeHead(geminiRes.status, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ status: "provider_error", error: msg, model }));
+          return;
+        }
+
+        const data = await geminiRes.json();
+        const text =
+          data.candidates?.[0]?.content?.parts
+            ?.map((p) => p.text || "")
+            .join("")
+            .trim() || "";
+
+        if (!text) {
+          res.writeHead(502, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              status: "success",
-              engine: "gemini_cloud",
-              rawContent,
+              status: "empty_response",
+              error: "Gemini returned an empty response.",
+              model,
             })
           );
           return;
         }
 
-        // If models failed or timed out, report provider error gracefully so client falls back
-        res.writeHead(502, { "Content-Type": "application/json" });
+        res.writeHead(200, { "Content-Type": "application/json" });
         res.end(
           JSON.stringify({
-            error: lastError || "All Gemini models unavailable",
-            status: "provider_error",
+            status: "success",
+            model,
+            text,
+            rawContent: text,
           })
         );
-        return;
       } catch (err) {
-        console.error("[MentorApiServer] Internal exception:", err);
+        console.error("[MentorApiServer] Error:", err?.message || err);
         res.writeHead(500, { "Content-Type": "application/json" });
         res.end(
           JSON.stringify({
-            error: err.name === "AbortError" ? "Model request timed out" : "Internal server error",
+            error: err?.name === "AbortError" ? "Request timed out" : err?.message || "Internal server error",
             status: "server_error",
           })
         );

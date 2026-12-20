@@ -18,7 +18,7 @@ const STREAK_CHANGE_EVENT = "tawfiq_prayer_streak_updated";
  * - Accurately preserves streak during today if yesterday was completed.
  * - Resets to 0 if a full calendar day is missed.
  */
-export function usePrayerStreak(now = new Date()) {
+export function usePrayerStreak(now = new Date(), timezone = null) {
   let user = null;
   try {
     const authContext = useAuth();
@@ -63,10 +63,10 @@ export function usePrayerStreak(now = new Date()) {
   }, [userScope]);
 
   // Calculate streak based on local reference date string and completed dates
-  const referenceDateKey = getLocalDateString(now);
+  const referenceDateKey = getLocalDateString(now, timezone);
   const streakInfo = useMemo(() => {
-    return calculatePrayerStreak(completedDates, nowRef.current);
-  }, [completedDates, referenceDateKey]);
+    return calculatePrayerStreak(completedDates, nowRef.current, timezone);
+  }, [completedDates, referenceDateKey, timezone]);
 
   // Synchronize prayer completion status for a given day
   const recordDayStatuses = useCallback(
@@ -83,9 +83,9 @@ export function usePrayerStreak(now = new Date()) {
           console.warn("Failed to dispatch streak update event:", err);
         }
       }
-      return calculatePrayerStreak(updated, nowRef.current);
+      return calculatePrayerStreak(updated, nowRef.current, timezone);
     },
-    [userScope],
+    [userScope, timezone],
   );
 
   return {

@@ -248,7 +248,7 @@ export default function DailyVerseCarousel({ verses: explicitVerses = null }) {
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      className="bg-[#FAF8F3] rounded-[22px] p-5 sm:p-6 border border-[#EBE4D5] shadow-[0_2px_8px_-2px_rgba(0,0,0,0.03)] relative overflow-hidden transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134D37]/30"
+      className="pt-4 pb-2 border-t border-[#E8E2D7] relative overflow-hidden transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134D37]/30"
     >
       {/* Subtle top controls bar without category badge or numeric position counter */}
       <div className="flex items-center justify-end gap-1 mb-2">
@@ -256,7 +256,7 @@ export default function DailyVerseCarousel({ verses: explicitVerses = null }) {
           type="button"
           onClick={() => setIsPaused((prev) => !prev)}
           aria-label={isPaused ? "Resume auto rotation" : "Pause auto rotation"}
-          className="w-7 h-7 rounded-full hover:bg-[#EFE9DF] text-[#77766F] hover:text-[#134D37] flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#134D37]/40 cursor-pointer"
+          className="w-7 h-7 rounded-full bg-white hover:bg-stone-100 text-black border border-stone-200 flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-black/30 cursor-pointer"
           title={isPaused ? "Resume" : "Pause"}
         >
           {isPaused ? <Play size={12} /> : <Pause size={12} />}
@@ -265,7 +265,7 @@ export default function DailyVerseCarousel({ verses: explicitVerses = null }) {
           type="button"
           onClick={handlePrev}
           aria-label="Previous reflection"
-          className="w-7 h-7 rounded-full hover:bg-[#EFE9DF] text-[#77766F] hover:text-[#134D37] flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#134D37]/40 cursor-pointer"
+          className="w-7 h-7 rounded-full bg-white hover:bg-stone-100 text-black border border-stone-200 flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-black/30 cursor-pointer"
         >
           <ChevronLeft size={15} />
         </button>
@@ -273,7 +273,7 @@ export default function DailyVerseCarousel({ verses: explicitVerses = null }) {
           type="button"
           onClick={handleNext}
           aria-label="Next reflection"
-          className="w-7 h-7 rounded-full hover:bg-[#EFE9DF] text-[#77766F] hover:text-[#134D37] flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#134D37]/40 cursor-pointer"
+          className="w-7 h-7 rounded-full bg-white hover:bg-stone-100 text-black border border-stone-200 flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-black/30 cursor-pointer"
         >
           <ChevronRight size={15} />
         </button>
@@ -295,7 +295,7 @@ export default function DailyVerseCarousel({ verses: explicitVerses = null }) {
             <p
               dir="rtl"
               lang="ar"
-              className="text-[20px] sm:text-[22px] font-bold text-[#134D37] leading-[1.8] tracking-normal max-w-full"
+              className="text-[20px] sm:text-[22px] font-bold text-black leading-[1.8] tracking-normal max-w-full"
               style={{
                 fontFamily: "'Amiri', 'Traditional Arabic', 'Scheherazade New', serif",
               }}

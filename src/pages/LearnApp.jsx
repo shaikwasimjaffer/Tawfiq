@@ -1,5 +1,4 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import BottomNav from "@/components/BottomNav";
 import {
   Search,
   Droplet,
@@ -1430,8 +1429,6 @@ export default function Learn() {
           });
         }}
       />
-
-      <BottomNav />
     </div>
   );
 }

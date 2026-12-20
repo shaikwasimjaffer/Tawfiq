@@ -238,27 +238,19 @@ export default function BottomNav() {
                   to={item.path}
                   onClick={() => handleItemClick(index, isActive)}
                   aria-label={item.label}
+                  title={item.label}
                   aria-current={isActive ? "page" : undefined}
-                  className="flex-1 min-w-0 h-full flex flex-col items-center justify-center relative z-20 select-none group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244A3A] rounded-[30px] box-border px-1 active:scale-[0.93] transition-all duration-150"
+                  className="flex-1 min-w-0 h-full flex items-center justify-center relative z-20 select-none group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#244A3A] rounded-[30px] box-border px-1 active:scale-[0.93] transition-all duration-150"
                 >
                   <Icon
-                    size={18}
-                    strokeWidth={isActive ? 2.2 : 1.8}
+                    size={20}
+                    strokeWidth={isActive ? 2.2 : 1.85}
                     className={`shrink-0 transition-colors duration-200 ${
                       isActive
                         ? "text-[#FFFFFF]"
                         : "text-[#4A4944]/80 group-hover:text-[#1F1E1B] dark:text-stone-300/80 dark:group-hover:text-white"
                     }`}
                   />
-                  <span
-                    className={`text-[11px] tracking-tight mt-0.5 leading-none transition-colors duration-200 truncate max-w-full text-center px-0.5 ${
-                      isActive
-                        ? "font-medium text-[#FFFFFF]"
-                        : "font-normal text-[#4A4944]/80 group-hover:text-[#1F1E1B] dark:text-stone-300/80 dark:group-hover:text-white"
-                    }`}
-                  >
-                    {item.label}
-                  </span>
                 </Link>
               );
             })}

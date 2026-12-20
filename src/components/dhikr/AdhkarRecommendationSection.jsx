@@ -1,27 +1,88 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   Sun,
   Moon,
   CheckCircle2,
   ChevronRight,
   ChevronDown,
+  ChevronLeft,
   RotateCcw,
   Plus,
+  Minus,
   BookOpen,
-  Sparkles,
+  Play,
+  X,
+  Check,
 } from "lucide-react";
+import { toast } from "sonner";
 import { MORNING_EVENING_ADHKAR } from "@/data/dhikrData";
+import {
+  playBeadTick,
+  playCompletionChime,
+  triggerTasbihHaptic,
+} from "@/lib/tasbihFeedback";
+
+function MiniCountRing({ count, target, isCompleted, onClick, title }) {
+  const size = 34;
+  const stroke = 3;
+  const r = (size - stroke * 2) / 2;
+  const circ = 2 * Math.PI * r;
+  const ratio = Math.min(1, Math.max(0, count / (target || 1)));
+  const offset = circ * (1 - ratio);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={title}
+      className={`relative flex items-center justify-center rounded-full transition-transform active:scale-90 cursor-pointer shrink-0 ${
+        isCompleted ? "bg-white border border-black" : "bg-white hover:bg-stone-50"
+      }`}
+      style={{ width: size, height: size }}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="#E6E0D5"
+          strokeWidth={stroke}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="#111827"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+          className="transition-[stroke-dashoffset] duration-200 ease-out"
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold tabular-nums text-black">
+        {isCompleted ? <Check size={13} strokeWidth={2.8} /> : `${count}/${target}`}
+      </span>
+    </button>
+  );
+}
 
 /**
  * Morning and Evening Adhkar Recommendation Section
- * Time-aware guidance: Morning (Fajr - Dhuhr, 4:00 - 12:00) & Evening (Asr - Isha, 15:30 - 23:59).
- * Session progress is stored independently in localStorage per date and period.
+ * - Inline tap-to-count mini circular rings directly on each row
+ * - Smooth auto-advance to next incomplete Adhkar upon completion
+ * - Guided Adhkar Mode for distraction-free sequential recitation
+ * - Independent user-scoped session persistence per date and period
  */
 export default function AdhkarRecommendationSection({
   todayDateStr,
   currentHour = new Date().getHours(),
+  userScope = "",
 }) {
-  // Determine time-aware default period: morning (4 to 12), evening (15 to 24), default to whichever is closer
   const isMorningTime = currentHour >= 4 && currentHour < 12;
   const isEveningTime = currentHour >= 15 && currentHour <= 23;
 
@@ -33,84 +94,158 @@ export default function AdhkarRecommendationSection({
     ? "evening"
     : "morning";
 
-  // Allow user to toggle between Morning & Evening recommendations tab
   const [activeSession, setActiveSession] = useState(defaultPeriod);
-
-  // Active recitation item id (null if collapsed, or item.id)
   const [selectedItemId, setSelectedItemId] = useState(null);
+  const [isGuidedOpen, setIsGuidedOpen] = useState(false);
+  const [guidedIndex, setGuidedIndex] = useState(0);
 
-  // Storage key for Morning/Evening session counts: tawfiq_adhkar_session_{date}
-  const sessionKey = `tawfiq_adhkar_sessions_${todayDateStr}`;
+  const autoAdvanceTimerRef = useRef(null);
+
+  const sessionKey = `tawfiq_adhkar_sessions_${userScope}${todayDateStr}`;
 
   const [sessionData, setSessionData] = useState(() => {
     try {
       const stored = localStorage.getItem(sessionKey);
       if (stored) {
-        return JSON.parse(stored);
+        return { key: sessionKey, ...JSON.parse(stored) };
       }
     } catch {}
     return {
+      key: sessionKey,
       morning: {},
       evening: {},
     };
   });
 
-  // Re-sync on day boundary
   useEffect(() => {
     try {
       const stored = localStorage.getItem(sessionKey);
       if (stored) {
-        setSessionData(JSON.parse(stored));
+        setSessionData({ key: sessionKey, ...JSON.parse(stored) });
       } else {
-        setSessionData({ morning: {}, evening: {} });
+        setSessionData({ key: sessionKey, morning: {}, evening: {} });
       }
     } catch {
-      setSessionData({ morning: {}, evening: {} });
+      setSessionData({ key: sessionKey, morning: {}, evening: {} });
     }
   }, [sessionKey]);
 
-  // Persist session counts
   useEffect(() => {
+    if (sessionData.key !== sessionKey) return;
     try {
-      localStorage.setItem(sessionKey, JSON.stringify(sessionData));
+      localStorage.setItem(
+        sessionKey,
+        JSON.stringify({
+          morning: sessionData.morning || {},
+          evening: sessionData.evening || {},
+        })
+      );
     } catch {}
   }, [sessionData, sessionKey]);
 
-  // Filter items matching current session
+  useEffect(() => {
+    return () => {
+      if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isGuidedOpen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setIsGuidedOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isGuidedOpen]);
+
   const sessionItems = MORNING_EVENING_ADHKAR.filter((item) =>
     item.sessions.includes(activeSession)
   );
-
-  // Active session counts
   const currentCounts = sessionData[activeSession] || {};
 
-  // Calculate completed count
   const completedItemsCount = sessionItems.filter(
     (item) => (currentCounts[item.id] || 0) >= item.target
   ).length;
-
   const totalSessionItems = sessionItems.length;
   const isSessionFullyCompleted =
     totalSessionItems > 0 && completedItemsCount === totalSessionItems;
 
-  // Handle counter click for a specific item in the session
-  const handleCountItem = (itemId, target, e) => {
+  const findNextIncompleteIndex = (countsMap, fromIdx = 0) => {
+    for (let offset = 1; offset <= sessionItems.length; offset++) {
+      const idx = (fromIdx + offset) % sessionItems.length;
+      const item = sessionItems[idx];
+      if ((countsMap[item.id] || 0) < item.target) {
+        return idx;
+      }
+    }
+    return -1;
+  };
+
+  const handleCountItem = (itemId, target, e, { advanceInGuided = false, advanceAccordion = false } = {}) => {
     if (e) e.stopPropagation();
 
-    if (typeof navigator !== "undefined" && navigator.vibrate) {
-      try {
-        navigator.vibrate(12);
-      } catch {}
+    const currentVal = currentCounts[itemId] || 0;
+    const itemIdx = sessionItems.findIndex((i) => i.id === itemId);
+
+    // If already complete, tapping moves smoothly to next incomplete item
+    if (currentVal >= target) {
+      playBeadTick();
+      triggerTasbihHaptic("tap");
+      const nextIdx = findNextIncompleteIndex(currentCounts, itemIdx);
+      if (advanceInGuided && nextIdx !== -1) {
+        setGuidedIndex(nextIdx);
+      } else if (advanceAccordion && nextIdx !== -1) {
+        setSelectedItemId(sessionItems[nextIdx].id);
+      }
+      return;
     }
 
+    const nextVal = currentVal + 1;
+    const justFinished = nextVal >= target;
+    const updatedMap = { ...currentCounts, [itemId]: nextVal };
+
+    setSessionData((prev) => ({
+      ...prev,
+      [activeSession]: {
+        ...(prev[activeSession] || {}),
+        [itemId]: nextVal,
+      },
+    }));
+
+    if (justFinished) {
+      playCompletionChime();
+      triggerTasbihHaptic("complete");
+
+      const nextIdx = findNextIncompleteIndex(updatedMap, itemIdx);
+      if (nextIdx === -1) {
+        toast.success(
+          `${activeSession === "morning" ? "Morning" : "Evening"} Adhkar Completed!`,
+          { description: "May Allah protect and bless you today." }
+        );
+      } else if (advanceInGuided || advanceAccordion) {
+        if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
+        autoAdvanceTimerRef.current = setTimeout(() => {
+          if (advanceInGuided) setGuidedIndex(nextIdx);
+          if (advanceAccordion) setSelectedItemId(sessionItems[nextIdx].id);
+        }, 550);
+      }
+    } else {
+      playBeadTick();
+      triggerTasbihHaptic("tap");
+    }
+  };
+
+  const handleDecrementItem = (itemId, e) => {
+    if (e) e.stopPropagation();
+    const cur = currentCounts[itemId] || 0;
+    if (cur <= 0) return;
+    triggerTasbihHaptic("tap");
     setSessionData((prev) => {
       const activeMap = { ...(prev[activeSession] || {}) };
-      const currentVal = activeMap[itemId] || 0;
-      if (currentVal < target) {
-        activeMap[itemId] = currentVal + 1;
+      if (cur - 1 <= 0) {
+        delete activeMap[itemId];
       } else {
-        // already completed, increment or keep at target
-        activeMap[itemId] = currentVal + 1;
+        activeMap[itemId] = cur - 1;
       }
       return {
         ...prev,
@@ -119,7 +254,6 @@ export default function AdhkarRecommendationSection({
     });
   };
 
-  // Reset a specific item's count in the current session
   const handleResetItem = (itemId, e) => {
     if (e) e.stopPropagation();
     setSessionData((prev) => {
@@ -132,48 +266,53 @@ export default function AdhkarRecommendationSection({
     });
   };
 
+  const handleOpenGuided = () => {
+    const firstIncomplete = sessionItems.findIndex(
+      (item) => (currentCounts[item.id] || 0) < item.target
+    );
+    setGuidedIndex(firstIncomplete !== -1 ? firstIncomplete : 0);
+    setIsGuidedOpen(true);
+  };
+
+  const guidedItem = sessionItems[guidedIndex] || sessionItems[0];
+  const guidedCount = guidedItem ? currentCounts[guidedItem.id] || 0 : 0;
+  const guidedDone = guidedItem ? guidedCount >= guidedItem.target : false;
+
   return (
-    <section className="bg-white rounded-[22px] p-5 border border-[#E7E2D9] shadow-[0_2px_8px_-2px_rgba(0,0,0,0.03)] space-y-4">
+    <section className="pt-4 border-t border-[#E8E2D7] space-y-4">
       {/* Header with Title and Session Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-2 px-1">
         <div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#134D37] bg-[#E3EEE6] px-2 py-0.5 rounded-md">
-              Recommended Sunnah
-            </span>
-            {(isMorningTime && activeSession === "morning") ||
-            (isEveningTime && activeSession === "evening") ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                Current Time
-              </span>
-            ) : null}
-          </div>
-          <h3 className="text-[19px] sm:text-[20px] font-bold text-stone-900 leading-tight mt-1">
+          <h3 className="text-[20px] sm:text-[21px] font-bold text-stone-900 leading-tight tracking-tight">
             {activeSession === "morning" ? "Morning Adhkar" : "Evening Adhkar"}
           </h3>
-          <p className="text-xs text-[#726B60] mt-0.5">
-            {activeSession === "morning"
-              ? "Authentic remembrances recited after Fajr until sunrise / midday."
-              : "Authentic remembrances recited after 'Asr until Maghrib / nightfall."}
-          </p>
+          {(isMorningTime && activeSession === "morning") ||
+          (isEveningTime && activeSession === "evening") ? (
+            <p className="text-[12px] text-black font-medium mt-0.5">
+              {activeSession === "morning" ? "After Fajr · Recommended now" : "After 'Asr · Recommended now"}
+            </p>
+          ) : (
+            <p className="text-[12px] text-[#726B60] mt-0.5">
+              {activeSession === "morning" ? "After Fajr until midday" : "After 'Asr until nightfall"}
+            </p>
+          )}
         </div>
 
         {/* Tab switch between Morning & Evening */}
-        <div className="inline-flex items-center gap-1 bg-[#F5F2EA] p-1 rounded-xl border border-[#EBE4D7] self-start sm:self-auto">
+        <div className="inline-flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => {
               setActiveSession("morning");
               setSelectedItemId(null);
             }}
-            className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+            className={`flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-full transition-colors cursor-pointer ${
               activeSession === "morning"
-                ? "bg-[#134D37] text-white shadow-xs"
-                : "text-[#726B60] hover:text-[#134D37]"
+                ? "bg-white text-black border border-stone-900 shadow-2xs"
+                : "text-stone-600 hover:text-black hover:bg-white/70 border border-transparent"
             }`}
           >
-            <Sun size={13} className={activeSession === "morning" ? "text-amber-300" : ""} />
+            <Sun size={12.5} />
             <span>Morning</span>
           </button>
 
@@ -183,37 +322,48 @@ export default function AdhkarRecommendationSection({
               setActiveSession("evening");
               setSelectedItemId(null);
             }}
-            className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+            className={`flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-full transition-colors cursor-pointer ${
               activeSession === "evening"
-                ? "bg-[#134D37] text-white shadow-xs"
-                : "text-[#726B60] hover:text-[#134D37]"
+                ? "bg-white text-black border border-stone-900 shadow-2xs"
+                : "text-stone-600 hover:text-black hover:bg-white/70 border border-transparent"
             }`}
           >
-            <Moon size={13} className={activeSession === "evening" ? "text-blue-200" : ""} />
+            <Moon size={12.5} />
             <span>Evening</span>
           </button>
         </div>
       </div>
 
-      {/* Session Progress Overview Bar */}
-      <div className="bg-[#FAF8F5] border border-[#EFE9DF] rounded-xl p-3">
-        <div className="flex items-center justify-between text-xs mb-1.5">
-          <span className="text-[#6E685F] font-medium">Session completion</span>
-          <div className="flex items-center gap-1.5">
-            {isSessionFullyCompleted && (
-              <span className="text-[11px] font-semibold text-[#134D37] bg-[#E3EEE6] px-2 py-0.5 rounded-full flex items-center gap-1">
-                <CheckCircle2 size={12} />
-                All Completed
-              </span>
-            )}
-            <span className="text-[#134D37] font-bold tabular-nums">
+      {/* Session Progress Overview Bar + One-Tap Guided Mode Launch */}
+      <div className="px-1 space-y-2">
+        <div className="flex items-center justify-between text-xs gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[#6E685F] font-medium truncate">
               {completedItemsCount} of {totalSessionItems} completed
             </span>
+            {isSessionFullyCompleted && (
+              <span className="text-[11px] font-semibold text-black flex items-center gap-1 shrink-0">
+                <CheckCircle2 size={12} />
+                Done
+              </span>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={handleOpenGuided}
+            className="shrink-0 px-2.5 py-1 rounded-full bg-white hover:bg-stone-100 text-black border border-stone-300 text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <Play size={11} className="fill-current" />
+            <span>
+              {completedItemsCount > 0 && !isSessionFullyCompleted ? "Continue Guided" : "Start Guided"}
+            </span>
+          </button>
         </div>
-        <div className="h-2 w-full bg-[#EAE5DD] rounded-full overflow-hidden border border-[#DFD9CD]">
+
+        <div className="h-1.5 w-full bg-[#E6E0D5] rounded-full overflow-hidden">
           <div
-            className="h-full bg-[#134D37] rounded-full transition-all duration-300 ease-out"
+            className="h-full bg-black rounded-full transition-all duration-300 ease-out"
             style={{
               width: `${Math.round((completedItemsCount / (totalSessionItems || 1)) * 100)}%`,
             }}
@@ -221,9 +371,9 @@ export default function AdhkarRecommendationSection({
         </div>
       </div>
 
-      {/* Adhkar Items Accordion / Recitation Cards */}
-      <div className="space-y-2.5">
-        {sessionItems.map((item, index) => {
+      {/* Adhkar Items List with Direct Inline Tap-to-Count Rings */}
+      <div className="divide-y divide-[#E8E2D7] border-y border-[#E8E2D7]">
+        {sessionItems.map((item) => {
           const count = currentCounts[item.id] || 0;
           const isItemCompleted = count >= item.target;
           const isExpanded = selectedItemId === item.id;
@@ -231,18 +381,18 @@ export default function AdhkarRecommendationSection({
           return (
             <div
               key={item.id}
-              className={`border rounded-2xl transition-all duration-200 ${
+              className={`transition-colors duration-200 ${
                 isItemCompleted
-                  ? "bg-[#F7FAF8] border-[#CFDFD5]"
+                  ? "bg-white/70"
                   : isExpanded
-                  ? "bg-[#FCFBF8] border-[#D8CEBF] shadow-xs"
-                  : "bg-white border-[#E7E2D9] hover:border-[#D5CDBD]"
+                  ? "bg-[#EFECE4]/50"
+                  : "hover:bg-[#EFECE4]/40"
               }`}
             >
               {/* Card Summary Header */}
               <div
                 onClick={() => setSelectedItemId(isExpanded ? null : item.id)}
-                className="p-3.5 flex items-center justify-between cursor-pointer select-none gap-2"
+                className="p-3.5 flex items-center justify-between cursor-pointer select-none gap-2.5"
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
@@ -253,42 +403,31 @@ export default function AdhkarRecommendationSection({
                 }}
                 aria-expanded={isExpanded}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
-                      isItemCompleted
-                        ? "bg-[#134D37] text-white"
-                        : "bg-[#F5F2EA] text-[#726B60] border border-[#EBE4D7]"
-                    }`}
-                  >
-                    {isItemCompleted ? <CheckCircle2 size={15} /> : index + 1}
-                  </div>
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-[14px] font-bold text-stone-900 truncate">
-                        {item.title}
-                      </h4>
-                      <span className="text-[11px] font-medium text-[#726B60] bg-[#FAF8F5] border border-[#EBE4D7] px-1.5 py-0.5 rounded-md shrink-0">
-                        {item.target > 1 ? `${item.target}×` : "1×"}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#726B60] truncate">{item.reference}</p>
+                    <h4 className="text-[14.5px] font-semibold text-stone-900 truncate">
+                      {item.title}
+                    </h4>
+                    <p className="text-[11.5px] text-[#726B60] truncate">{item.reference}</p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  {/* Quick counter badge */}
-                  <span
-                    className={`text-xs font-bold tabular-nums px-2 py-0.5 rounded-md ${
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {/* Direct Inline Tap-to-Count Circular Ring */}
+                  <MiniCountRing
+                    count={count}
+                    target={item.target}
+                    isCompleted={isItemCompleted}
+                    onClick={(e) =>
+                      handleCountItem(item.id, item.target, e, { advanceAccordion: false })
+                    }
+                    title={
                       isItemCompleted
-                        ? "bg-[#E3EEE6] text-[#134D37]"
-                        : count > 0
-                        ? "bg-amber-50 text-amber-800 border border-amber-200"
-                        : "bg-[#FAF8F5] text-[#726B60] border border-[#EBE4D7]"
-                    }`}
-                  >
-                    {count}/{item.target}
-                  </span>
+                        ? `${item.title} completed (${count}/${item.target})`
+                        : `Tap to count ${item.title} (${count}/${item.target})`
+                    }
+                  />
+
                   {isExpanded ? (
                     <ChevronDown size={17} className="text-[#726B60]" />
                   ) : (
@@ -299,21 +438,19 @@ export default function AdhkarRecommendationSection({
 
               {/* Expanded Recitation View */}
               {isExpanded && (
-                <div className="px-4 pb-4 pt-1 border-t border-[#F0EBE1] space-y-3.5">
-                  {/* Note / Context */}
+                <div className="px-3.5 pb-4 pt-2 border-t border-[#E8E2D7] space-y-3">
                   {item.note && (
-                    <p className="text-[12px] text-[#635D53] bg-[#FAF8F5] p-2.5 rounded-xl border border-[#EFE9DF] leading-relaxed">
+                    <p className="text-[12px] text-[#635D53] leading-relaxed">
                       <span className="font-semibold text-stone-800">Virtue & Context: </span>
                       {item.note}
                     </p>
                   )}
 
-                  {/* Arabic Text */}
-                  <div className="bg-[#FAF8F5] p-4 rounded-xl border border-[#EFE9DF] text-center">
+                  <div className="py-2 text-center">
                     <p
                       dir="rtl"
                       lang="ar"
-                      className="text-[24px] sm:text-[26px] font-bold text-[#134D37] leading-[1.8] tracking-normal"
+                      className="text-[24px] sm:text-[26px] font-bold text-black leading-[1.8] tracking-normal"
                       style={{
                         fontFamily: "'Amiri', 'Traditional Arabic', 'Scheherazade New', serif",
                       }}
@@ -322,7 +459,6 @@ export default function AdhkarRecommendationSection({
                     </p>
                   </div>
 
-                  {/* Transliteration */}
                   {item.transliteration && (
                     <div className="text-[13px] text-[#5C574F] italic leading-relaxed">
                       <span className="font-semibold not-italic text-stone-700">
@@ -332,45 +468,54 @@ export default function AdhkarRecommendationSection({
                     </div>
                   )}
 
-                  {/* English Translation */}
                   <div className="text-[13px] text-stone-800 leading-relaxed">
-                    <span className="font-semibold text-[#134D37]">Translation: </span>
+                    <span className="font-semibold text-black">Translation: </span>
                     {item.translation}
                   </div>
 
                   {/* Counter Actions Bar */}
-                  <div className="pt-2 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-1 text-xs text-[#726B60]">
-                      <BookOpen size={14} className="text-[#134D37]" />
-                      <span>{item.reference}</span>
+                  <div className="pt-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1 text-xs text-[#726B60] min-w-0 truncate">
+                      <BookOpen size={14} className="text-black shrink-0" />
+                      <span className="truncate">{item.reference}</span>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       {count > 0 && (
-                        <button
-                          type="button"
-                          onClick={(e) => handleResetItem(item.id, e)}
-                          className="h-9 px-3 text-xs font-semibold text-[#726B60] hover:text-stone-900 bg-[#F5F2EA] hover:bg-[#EBE4D7] rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                          title="Reset count for this dhikr"
-                        >
-                          <RotateCcw size={13} />
-                          <span>Reset</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => handleDecrementItem(item.id, e)}
+                            className="h-9 w-9 text-xs font-semibold text-black bg-white hover:bg-stone-100 border border-stone-300 rounded-lg transition-colors flex items-center justify-center cursor-pointer"
+                            title="Subtract 1"
+                            aria-label="Subtract 1"
+                          >
+                            <Minus size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleResetItem(item.id, e)}
+                            className="h-9 px-2.5 text-xs font-semibold text-black bg-white hover:bg-stone-100 border border-stone-300 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                            title="Reset count"
+                          >
+                            <RotateCcw size={13} />
+                          </button>
+                        </>
                       )}
 
                       <button
                         type="button"
-                        onClick={(e) => handleCountItem(item.id, item.target, e)}
-                        className={`h-9 px-4 text-xs font-bold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-[0.98] ${
-                          isItemCompleted
-                            ? "bg-[#134D37] text-white hover:bg-[#0E3D2B]"
-                            : "bg-[#134D37] text-white hover:bg-[#0E3D2B]"
-                        }`}
+                        onClick={(e) =>
+                          handleCountItem(item.id, item.target, e, { advanceAccordion: true })
+                        }
+                        className="h-9 px-4 text-xs font-bold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-[0.98] bg-white text-black border border-stone-900 hover:bg-stone-100"
                         aria-label={`Count ${item.title}`}
                       >
                         <Plus size={14} />
                         <span>
-                          {isItemCompleted ? `Recited (${count})` : `Count (${count}/${item.target})`}
+                          {isItemCompleted
+                            ? `Done (${count}/${item.target})`
+                            : `Count (${count}/${item.target})`}
                         </span>
                       </button>
                     </div>
@@ -381,6 +526,136 @@ export default function AdhkarRecommendationSection({
           );
         })}
       </div>
+
+      {/* Guided Adhkar Mode Sheet */}
+      {isGuidedOpen &&
+        guidedItem &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Guided Adhkar Session"
+            data-no-page-swipe="true"
+            className="fixed inset-0 z-[110] bg-[#F7F5EF] text-stone-900 flex flex-col justify-between animate-in fade-in duration-200"
+            style={{
+              paddingTop: "max(1rem, env(safe-area-inset-top, 1rem))",
+              paddingBottom: "max(1.25rem, env(safe-area-inset-bottom, 1.25rem))",
+            }}
+          >
+            {/* Guided Header */}
+            <div className="max-w-md w-full mx-auto px-5 pb-3 border-b border-[#E8E2D7] flex items-center justify-between gap-2 shrink-0">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-black">
+                  {activeSession === "morning" ? "Morning Adhkar" : "Evening Adhkar"} ·{" "}
+                  {guidedIndex + 1} of {sessionItems.length}
+                </p>
+                <h3 className="text-[17px] font-bold text-stone-900 leading-tight mt-0.5">
+                  {guidedItem.title}
+                </h3>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsGuidedOpen(false)}
+                className="w-8 h-8 rounded-full bg-white hover:bg-stone-100 text-black border border-stone-300 flex items-center justify-center cursor-pointer"
+                aria-label="Close guided session"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Step Dots */}
+            <div className="max-w-md w-full mx-auto px-5 pt-3 flex items-center gap-1.5 shrink-0">
+              {sessionItems.map((it, idx) => {
+                const done = (currentCounts[it.id] || 0) >= it.target;
+                const active = idx === guidedIndex;
+                return (
+                  <button
+                    key={it.id}
+                    type="button"
+                    onClick={() => setGuidedIndex(idx)}
+                    className={`h-1.5 flex-1 rounded-full transition-all cursor-pointer ${
+                      active
+                        ? "bg-black"
+                        : done
+                        ? "bg-stone-500"
+                        : "bg-stone-300"
+                    }`}
+                    aria-label={`Jump to ${it.title}`}
+                  />
+                );
+              })}
+            </div>
+
+            {/* Scrollable Recitation Card */}
+            <div className="max-w-md w-full mx-auto px-5 py-4 overflow-y-auto flex-1 space-y-4">
+              <p
+                dir="rtl"
+                lang="ar"
+                className="text-[26px] sm:text-[28px] font-bold text-black leading-[1.85] text-center py-2"
+                style={{ fontFamily: "'Amiri', 'Traditional Arabic', 'Scheherazade New', serif" }}
+              >
+                {guidedItem.arabic}
+              </p>
+
+              {guidedItem.transliteration && (
+                <p className="text-[13.5px] text-[#5C574F] italic leading-relaxed">
+                  {guidedItem.transliteration}
+                </p>
+              )}
+
+              <p className="text-[13.5px] text-stone-800 leading-relaxed">
+                {guidedItem.translation}
+              </p>
+
+              <p className="text-[11.5px] text-[#726B60] flex items-center gap-1.5">
+                <BookOpen size={13} className="text-black" />
+                <span>{guidedItem.reference}</span>
+              </p>
+            </div>
+
+            {/* Bottom Guided Tap Bar */}
+            <div className="max-w-md w-full mx-auto px-5 pt-3 border-t border-[#E8E2D7] flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                disabled={guidedIndex === 0}
+                onClick={() => setGuidedIndex((i) => Math.max(0, i - 1))}
+                className="w-11 h-11 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 disabled:opacity-40 flex items-center justify-center text-black cursor-pointer shrink-0"
+                aria-label="Previous adhkar"
+              >
+                <ChevronLeft size={18} />
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) =>
+                  handleCountItem(guidedItem.id, guidedItem.target, e, { advanceInGuided: true })
+                }
+                className="flex-1 h-12 rounded-2xl bg-white hover:bg-stone-100 active:scale-[0.98] text-black border border-stone-900 font-semibold text-[14px] flex items-center justify-center gap-2.5 shadow-sm transition-all cursor-pointer"
+              >
+                <span>
+                  {guidedDone
+                    ? "Completed · Tap for Next"
+                    : `Tap to Recite (${guidedCount} / ${guidedItem.target})`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={guidedIndex >= sessionItems.length - 1}
+                onClick={() =>
+                  setGuidedIndex((i) => Math.min(sessionItems.length - 1, i + 1))
+                }
+                className="w-11 h-11 rounded-xl border border-stone-300 bg-white hover:bg-stone-100 disabled:opacity-40 flex items-center justify-center text-black cursor-pointer shrink-0"
+                aria-label="Next adhkar"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

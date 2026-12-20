@@ -152,6 +152,21 @@
   -webkit-backdrop-filter: blur(4px);
 }
 
+/* Scoped pure-white autofill override for monochrome auth pages */
+.tawfiq-auth-mono input:-webkit-autofill,
+.tawfiq-auth-mono input:-webkit-autofill:hover,
+.tawfiq-auth-mono input:-webkit-autofill:focus,
+.tawfiq-auth-mono input:-webkit-autofill:active,
+.tawfiq-auth-mono input:autofill {
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+  box-shadow: 0 0 0 1000px #ffffff inset;
+  background-color: #ffffff;
+  -webkit-text-fill-color: #222222;
+  color: #222222;
+  caret-color: #222222;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .section-content-fade,
   .mentor-screen-enter {

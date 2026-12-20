@@ -31,6 +31,7 @@ export const AZAN_VOICES = [
 ];
 
 const PREFS_STORAGE_KEY = "tawfiq_azan_audio_prefs";
+import { syncSettingsToUserVault } from "./userStorage.js";
 
 class AzanAudioService {
   constructor() {
@@ -52,6 +53,9 @@ class AzanAudioService {
     if (typeof window !== "undefined") {
       this.loadPreferences();
       this.initAudioElement();
+      window.addEventListener("tawfiq_settings_hydrated", () => {
+        this.reloadPreferences();
+      });
     }
   }
 
@@ -70,16 +74,23 @@ class AzanAudioService {
     } catch {}
   }
 
+  reloadPreferences() {
+    this.loadPreferences();
+    if (this.audioElement) {
+      this.audioElement.volume = this.volume;
+    }
+    this.notify();
+  }
+
   savePreferences() {
+    const prefs = {
+      voiceId: this.activeVoiceId,
+      volume: this.volume,
+    };
     try {
-      localStorage.setItem(
-        PREFS_STORAGE_KEY,
-        JSON.stringify({
-          voiceId: this.activeVoiceId,
-          volume: this.volume,
-        })
-      );
+      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
     } catch {}
+    syncSettingsToUserVault({ audioPrefs: prefs });
   }
 
   initAudioElement() {
